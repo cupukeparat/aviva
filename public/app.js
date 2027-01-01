@@ -83,6 +83,7 @@ const IKON = {
   biaya: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2M2 10h20M6 6V4h12v2"/>',
   laporan: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  opname: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M8.5 10l1.5 1.5 2.5-3M8.5 16l1.5 1.5 2.5-3M15 10.5h1M15 16.5h1"/>',
   tema: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
   karung: '<path d="M6 9h12l2 12H4zM8 9L7 3h10l-1 6"/><path d="M12 18v-5M12 15.5c-1.800 0-2.600-.9-2.600-2.300M12 15.5c1.800 0 2.600-.9 2.600-2.300"/>',
 };
@@ -109,7 +110,7 @@ function gerbang(baru) {
 /* ---------- kerangka ---------- */
 const HAL = {
   dashboard: ['Dashboard', halDashboard, 1],
-  kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], pelanggan: ['Pelanggan', () => halPihak('piutang')],
+  kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname, 1], pelanggan: ['Pelanggan', () => halPihak('piutang')],
   pembelian: ['Pembelian', halBeli, 1], pemasok: ['Pemasok', () => halPihak('hutang'), 1], biaya: ['Biaya', halBiaya, 1], laporan: ['Laporan', halLaporan, 1], pengaturan: ['Pengaturan', halAtur, 1],
 };
 async function mulai() { await segarkan(); buka(); }
@@ -335,6 +336,75 @@ async function formStok(p) {
   async f => { await api('stok', { ...f, produk_id: p.id, qty: qty(f.qty), klien_id: klien }); d.close(); await segarkan(); halBarang(); kabar('Stok disimpan.'); }, 'Simpan');
 }
 
+/* ---------- stock opname ---------- */
+// Hitungan yang belum disimpan dijaga di perangkat ini, supaya tidak hilang kalau halaman tertutup.
+const opBaru = () => ({ klien: acak(), isi: {} });
+let OP = opBaru();
+try { const x = JSON.parse(localStorage.getItem('opname')); if (x?.klien && x.isi) OP = x; } catch { /* mulai dari kosong */ }
+const jagaOpname = () => { try { localStorage.setItem('opname', JSON.stringify(OP)); } catch { /* tetap ada selama halaman terbuka */ } };
+/** Kolom hitung: satuan terbesar dan satuan dasar. */
+const satuanHitung = p => { const b = p.satuan_jual.reduce((a, s) => s.isi > (a?.isi || 1) ? s : a, null); return b ? [[b.nama, b.isi], [p.satuan, 1]] : [[p.satuan, 1]]; };
+const fisikOpname = (p, x) => Math.round(satuanHitung(p).reduce((a, [, isi], i) => a + qty(x.v[i] || '') * isi, 0) * 1000) / 1000;
+const bertanda = (v, f = n) => (v > 0 ? '+' : '') + f(v);
+const warnaSelisih = v => v < 0 ? 'merah' : v > 0 ? 'hijau' : 'redup';
+let cariOp = '', katOp = '', tampilOp = '';
+async function halOpname() {
+  const m = utama();
+  await segarkan();
+  const riwayat = await api('daftar-opname'), fisik = S.produk.filter(p => !p.jasa), kat = [...new Set(fisik.map(p => p.kategori).filter(Boolean))].sort();
+  for (const id of Object.keys(OP.isi)) if (!fisik.some(p => p.id == id)) delete OP.isi[id];
+  isi(m, h`<div class="kepala"><h1>Stock opname</h1><input type="search" id="cari" placeholder="Cari nama atau kode" aria-label="Cari barang" style="width:220px" value="${cariOp}"><select id="kat" aria-label="Kategori" style="width:auto"><option value="">Semua kategori</option>${kat.map(k => h`<option ${k === katOp ? h`selected` : ''}>${k}</option>`)}</select><select id="tampil" aria-label="Tampilkan" style="width:auto">${[['', 'Semua barang'], ['ada', 'Ada stok di catatan'], ['belum', 'Belum dihitung'], ['beda', 'Ada selisih']].map(([v, t]) => h`<option value="${v}" ${v === tampilOp ? h`selected` : ''}>${t}</option>`)}</select></div>
+    <p class="redup">Isi jumlah yang benar-benar ada di gudang. Barang yang kolomnya kosong tidak berubah; isi 0 kalau barangnya habis.</p>
+    <div class="tabel" id="daftar"></div>
+    <div class="opbawah kotak"><div id="opring"></div><button class="t" id="opulang">Kosongkan</button><button class="t utama" id="opsimpan">Simpan opname</button></div>
+    <section class="kotak"><h2>Riwayat</h2>${riwayat.length ? h`<div class="tabel" id="opriwayat"><table><thead><tr><th>Tanggal</th><th>Nomor</th><th class="k">Barang</th><th class="k">Selisih nilai</th></tr></thead><tbody>${riwayat.map(o => h`<tr class="klik" data-id="${o.id}"><td>${tgl(o.waktu)} <span class="redup">${jam(o.waktu)}</span><div class="kecil redup">${o.oleh}</div></td><td><button class="tautan">${o.nomor}</button><div class="kecil redup">${o.catatan}</div></td><td class="k">${n(o.barang)}<div class="redup kecil">${n(o.beda)} selisih</div></td><td class="k"><span class="${warnaSelisih(o.nilai)}">${bertanda(o.nilai, rp)}</span></td></tr>`)}</tbody></table></div>` : h`<p class="redup">Belum ada stock opname yang disimpan.</p>`}</section>`);
+  const hasil = p => { const x = OP.isi[p.id]; if (!x) return null; const f = fisikOpname(p, x), s = Math.round((f - x.stok) * 1000) / 1000; return { f, s, nilai: s * p.modal }; };
+  const selisih = p => { const r = hasil(p); return !r ? '' : r.s === 0 ? h`<span class="cap ok">Cocok</span>` : h`<span class="${warnaSelisih(r.s)}">${bertanda(r.s)} ${p.satuan}</span><div class="kecil redup">${bertanda(Math.round(r.nilai), rp)}</div>`; };
+  const ringkas = () => {
+    const x = fisik.map(hasil).filter(Boolean), beda = x.filter(r => r.s !== 0);
+    isi($('#opring', m), h`<b>${n(x.length)} dari ${n(fisik.length)} barang dihitung</b><div class="kecil redup">${n(beda.length)} selisih, nilainya ${bertanda(Math.round(beda.reduce((a, r) => a + r.nilai, 0)), rp)}</div>`);
+    $('#opsimpan', m).disabled = $('#opulang', m).disabled = !x.length;
+  };
+  const gambar = () => {
+    const r = fisik.filter(p => (!katOp || p.kategori === katOp) && (p.nama + ' ' + (p.kode || '')).toLowerCase().includes(cariOp.toLowerCase()) && ({ ada: p.stok !== 0, belum: !OP.isi[p.id], beda: !!hasil(p)?.s }[tampilOp] ?? true));
+    isi($('#daftar', m), r.length ? h`<table class="op"><thead><tr><th>Barang</th><th class="k">Stok tercatat</th><th>Hitungan fisik</th><th class="k">Selisih</th></tr></thead><tbody>${r.map(p => h`<tr data-p="${p.id}"><td><b>${p.nama}</b><div class="kecil redup">${p.kategori}</div></td><td class="k" data-t>${stokTeks(p)}</td><td><div class="ophit">${satuanHitung(p).map(([nm], i) => h`<label><input data-v="${i}" inputmode="decimal" autocomplete="off" aria-label="${p.nama}, jumlah ${nm}" value="${OP.isi[p.id]?.v[i]}"><span>${nm}</span></label>`)}</div></td><td class="k" data-s>${selisih(p)}</td></tr>`)}</tbody></table>` : kosong('Tidak ada barang yang cocok.'));
+  };
+  $('#daftar', m).oninput = e => {
+    const tr = e.target.closest('[data-p]'), p = fisik.find(x => x.id == tr.dataset.p), v = $$('[data-v]', tr).map(i => i.value.trim());
+    if (v.some(Boolean)) OP.isi[p.id] = { v, stok: p.stok }; else delete OP.isi[p.id];
+    jagaOpname(); isi($('[data-s]', tr), selisih(p)); ringkas();
+  };
+  $('#daftar', m).onkeydown = e => { if (e.key !== 'Enter') return; const x = $$('[data-v]', m), i = x.indexOf(e.target); x[i + 1]?.focus(); };
+  $('#cari', m).oninput = e => { cariOp = e.target.value; gambar(); };
+  $('#kat', m).onchange = e => { katOp = e.target.value; gambar(); };
+  $('#tampil', m).onchange = e => { tampilOp = e.target.value; gambar(); };
+  $('#opulang', m).onclick = () => formDialog('Kosongkan hitungan?', h`<p>Semua hitungan yang belum disimpan akan dihapus. Stok tidak berubah.</p>`, async () => { OP = opBaru(); jagaOpname(); $('#dialog').close(); await halOpname(); }, 'Kosongkan');
+  $('#opsimpan', m).onclick = () => {
+    const x = fisik.map(p => [p, hasil(p)]).filter(y => y[1]), salah = x.find(([p]) => OP.isi[p.id].v.some(v => v && !/^[\d.,]+$/.test(v)));
+    if (salah) return kabar(`Hitungan ${salah[0].nama} harus berupa angka.`);
+    const beda = x.filter(y => y[1].s !== 0), belum = fisik.length - x.length;
+    formDialog('Simpan stock opname?', h`<label>Catatan<input name="catatan" placeholder="Misalnya nama penghitung"></label><p><b>${n(x.length)} barang dihitung, ${n(beda.length)} selisih.</b> Stok barang yang selisih disesuaikan dengan hitungan fisik.${belum > 0 && ` ${n(belum)} barang yang belum dihitung tidak berubah.`}</p>${beda.length > 0 && h`<div class="tabel gulung"><table><tbody>${beda.map(([p, r]) => h`<tr><td>${p.nama}<div class="kecil redup">tercatat ${n(OP.isi[p.id].stok)}, fisik ${n(r.f)} ${p.satuan}</div></td><td class="k"><span class="${warnaSelisih(r.s)}">${bertanda(r.s)}</span></td></tr>`)}</tbody></table></div>`}`,
+      async f => {
+        const o = await api('opname', { klien_id: OP.klien, catatan: f.catatan, item: x.map(([p, r]) => ({ produk_id: p.id, tercatat: OP.isi[p.id].stok, fisik: r.f })) });
+        OP = opBaru(); jagaOpname(); await halOpname(); lihatOpname(o); kabar('Stock opname disimpan.');
+      });
+  };
+  if ($('#opriwayat', m)) $('#opriwayat', m).onclick = e => { const b = e.target.closest('[data-id]'); if (b) aksi(null, async () => lihatOpname(await api('opname', undefined, { id: b.dataset.id }))); };
+  gambar(); ringkas();
+  // Stok bisa berubah selama menghitung karena kasir tetap berjualan. Barang yang belum dihitung ikut diperbarui.
+  const daftar = $('#daftar', m), jamTik = setInterval(async () => {
+    if (!daftar.isConnected) return clearInterval(jamTik);
+    try { await segarkan(); } catch { return; }
+    for (const q of S.produk) { const p = fisik.find(x => x.id === q.id); if (p) p.stok = q.stok; }
+    $$('[data-p]', daftar).forEach(tr => { const p = fisik.find(x => x.id == tr.dataset.p); $('[data-t]', tr).textContent = stokTeks(p); });
+  }, 20000);
+}
+function lihatOpname(o) {
+  const nilai = o.item.reduce((a, i) => a + i.selisih * i.modal, 0);
+  dialog('Stock opname ' + o.nomor, h`<p>${tgl(o.waktu)} ${jam(o.waktu)}, oleh ${o.oleh}${o.catatan && h`<br><span class="redup">${o.catatan}</span>`}</p><div class="jumlah tebal"><span>${n(o.item.length)} barang, ${n(o.item.filter(i => i.selisih).length)} selisih</span><span class="angka ${warnaSelisih(nilai)}">${bertanda(Math.round(nilai), rp)}</span></div>
+    <div class="tabel"><table><thead><tr><th>Barang</th><th class="k">Tercatat</th><th class="k">Fisik</th><th class="k">Selisih</th></tr></thead><tbody>${o.item.map(i => h`<tr><td>${i.nama}<div class="kecil redup">${i.satuan}</div></td><td class="k">${n(i.tercatat)}</td><td class="k">${n(i.fisik)}</td><td class="k">${i.selisih ? h`<span class="${warnaSelisih(i.selisih)}">${bertanda(i.selisih)}</span><div class="kecil redup">${bertanda(Math.round(i.selisih * i.modal), rp)}</div>` : h`<span class="cap ok">Cocok</span>`}</td></tr>`)}</tbody></table></div><div class="aksi"><button class="t utama" data-tutup>Selesai</button></div>`, true);
+}
+
 /* ---------- pelanggan & pemasok ---------- */
 const cariPihak = { piutang: '', hutang: '' }, soalPihak = { piutang: ['Pelanggan', 'pelanggan'], hutang: ['Pemasok', 'pemasok'] };
 let urutUtang = true;
@@ -473,23 +543,34 @@ function grafikOmzet(r, rg) {
     <details style="margin-top:12px"><summary>Lihat sebagai tabel</summary><table><tbody>${deret.filter(x => x.nota).map(x => h`<tr><td>${nmT(x.tgl)}</td><td class="k">${n(x.nota)} <span class="redup">nota</span></td><td class="k">${n(x.omzet)}</td></tr>`)}</tbody></table></details>`,
   pasang: m => $$('.btg', m).forEach(b => { b.onmouseenter = b.onfocus = b.onclick = () => { const x = deret[b.dataset.x]; isi($('#tip', m), h`<b>${nmT(x.tgl)}</b>: ${rp(x.omzet)} dari ${n(x.nota)} nota`); }; }) };
 }
-/** Laba kotor: data Accurate = penjualan - pembelian; nota baru = penjualan - modal barang yang terjual. */
+/** Laba kotor: data Accurate memakai margin buku lama (dengan stok); nota baru = penjualan - modal barang yang terjual. */
 function ketLaba(r) {
-  const lama = r.omzet_lama > 0 || r.beli_lama > 0, baru = r.laba_dasar > 0, tanpaModal = r.omzet - r.omzet_lama - r.laba_dasar > 1;
-  return { ada: lama || baru, lama, baru, tanpaModal, teks: !lama && !baru ? 'Belum ada penjualan atau pembelian' : lama && baru ? 'Data lama dikurangi pembelian, nota baru dikurangi modal' : lama ? 'Penjualan dikurangi pembelian' : `${n(Math.round(r.laba_baru / r.laba_dasar * 1000) / 10)}% dari omzet${tanpaModal ? ' yang modalnya tercatat' : ''}` };
+  const lama = r.omzet_lama > 0 || r.beli_lama > 0, baru = r.laba_dasar > 0, tanpaModal = r.omzet - r.omzet_lama - r.laba_dasar > 1, b = r.buku_lama, sementara = lama && (b.stok_awal === null || !b.stok_akhir_diisi);
+  return { ada: lama || baru, lama, baru, tanpaModal, sementara, teks: !lama && !baru ? 'Belum ada penjualan atau pembelian' : lama ? `${sementara ? 'Sementara, stok' : 'Stok'} ikut dihitung. Tanpa stok: ${rp(r.laba_tanpa_stok)}` : `${persen(r.laba_baru / r.laba_dasar)} dari omzet${tanpaModal ? ' yang modalnya tercatat' : ''}` };
 }
-const rincianLaba = r => { const k = ketLaba(r); return h`<section class="kotak"><h2>Hitungan laba kotor</h2>${!k.ada ? h`<p class="redup">${k.teks}.</p>` : h`${k.lama && h`<div class="jumlah"><span>Penjualan di Accurate</span><span class="angka">${rp(r.omzet_lama)}</span></div><div class="jumlah"><span>Pembelian di Accurate</span><span class="angka">${rp(-r.beli_lama)}</span></div>`}
-  ${k.baru && h`<div class="jumlah"><span>Penjualan di aplikasi ini</span><span class="angka">${rp(r.laba_dasar)}</span></div><div class="jumlah"><span>Modal barang yang terjual</span><span class="angka">${rp(r.laba_baru - r.laba_dasar)}</span></div>`}
-  <div class="jumlah tebal"><span>Laba kotor</span><span class="angka ${r.laba < 0 ? 'merah' : ''}">${rp(r.laba)}</span></div>
-  ${k.lama && h`<p class="kecil redup">Pembelian lama dikurangkan seluruhnya, termasuk barang yang belum terjual dan masih jadi stok. Karena itu angkanya bisa minus.</p>`}${k.tanpaModal && h`<p class="kecil redup">Penjualan barang yang modalnya belum diisi tidak ikut dihitung.</p>`}`}</section>`; };
+const persen = v => new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 }).format(v);
+function rincianLaba(r) {
+  const k = ketLaba(r), b = r.buku_lama, brs = (t, v, c) => h`<div class="jumlah ${c}"><span>${t}</span><span class="angka ${v < 0 && c ? 'merah' : ''}">${typeof v === 'number' ? rp(v) : v}</span></div>`;
+  return h`<section class="kotak"><h2>Hitungan laba kotor</h2>${!k.ada ? h`<p class="redup">${k.teks}.</p>` : h`
+    ${k.sementara && h`<p class="awas">Angka ini sementara. ${b.stok_awal === null ? 'Nilai stok awal belum diisi, jadi dihitung nol dan laba terlihat terlalu besar. ' : ''}${b.stok_akhir_diisi ? '' : 'Stok akhir masih memakai catatan Accurate.'}</p>`}
+    ${k.lama && h`<p class="kecil redup">Seluruh data Accurate, ${tgl(b.dari)} sampai ${tgl(b.sampai)}</p>${brs('Penjualan', b.omzet)}${brs('Stok awal', b.stok_awal === null ? 'belum diisi' : b.stok_awal)}${brs('Ditambah pembelian', b.beli)}${brs('Dikurangi stok akhir', b.stok_akhir)}${brs('Modal barang yang terjual', b.modal)}${brs('Margin', persen(b.margin))}
+      <p style="margin:10px 0"><button class="t sm" id="stoklama">Ubah nilai stok</button></p><p class="kecil redup">Pada tanggal yang dipilih</p>${brs(`Laba data Accurate, ${persen(b.margin)} dari ${rp(r.omzet_lama)}`, r.laba_lama)}`}
+    ${k.baru && h`${brs('Penjualan di aplikasi ini', r.laba_dasar)}${brs('Modal barang yang terjual', r.laba_dasar - r.laba_baru)}`}
+    ${brs('Laba kotor', r.laba, 'tebal')}${k.lama && brs('Tanpa menghitung stok', r.laba_tanpa_stok)}
+    ${k.tanpaModal && h`<p class="kecil redup">Penjualan barang yang modalnya belum diisi tidak ikut dihitung.</p>`}`}</section>`;
+}
+function formStokLama(b, nilaiKini, lalu) {
+  const d = formDialog('Nilai stok data Accurate', h`<p>Dipakai untuk menghitung laba kotor data lama. Stok barang di kasir tidak berubah.</p><label>Nilai stok awal, sebelum ${tgl(b.dari)}<input name="stok_awal" data-uang value="${b.stok_awal === null ? '' : b.stok_awal || '0'}" placeholder="Belum diisi"></label><label>Nilai stok akhir, per ${tgl(b.sampai)} (nilai stok di aplikasi sekarang ${rp(nilaiKini)})<input name="stok_akhir" data-uang value="${b.stok_akhir_diisi ? b.stok_akhir || '0' : ''}" placeholder="Catatan Accurate: ${n(b.stok_akhir)}"></label><p class="kecil redup">Isi dalam rupiah. Kosongkan stok akhir untuk memakai catatan Accurate.</p>`,
+    async f => { const a = s => s.replace(/\D/g, ''); await api('stok-lama', { stok_awal: a(f.stok_awal), stok_akhir: a(f.stok_akhir) }); d.close(); kabar('Nilai stok disimpan.'); await lalu(); });
+}
 const singkat = v => { const a = Math.abs(v), [b, s] = a >= 1e9 ? [1e9, ' M'] : a >= 1e6 ? [1e6, ' jt'] : [1, '']; return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: a >= 1e6 ? 1 : 0 }).format(v / b) + s; };
 function donat(r) {
   const atas = r.pelanggan.slice(0, 4).map((x, i) => ({ nama: x.nama, v: x.omzet, w: `var(--s${i + 1})` })), sisa = r.omzet - atas.reduce((a, x) => a + x.v, 0);
   if (sisa > 0) atas.push({ nama: 'Pelanggan lain', v: sisa, w: 'var(--s0)' });
   if (!r.omzet) return h`<p class="redup">Belum ada penjualan pada tanggal ini.</p>`;
-  const K2 = 2 * Math.PI * 50, sela = atas.length > 1 ? 2 : 0, persen = v => new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 }).format(v / r.omzet); let dari = 0;
+  const K2 = 2 * Math.PI * 50, sela = atas.length > 1 ? 2 : 0; let dari = 0;
   return h`<svg class="donat" viewBox="0 0 120 120" role="img" aria-label="Pembagian omzet menurut pelanggan">${atas.map(x => { const p = x.v / r.omzet * K2, o = dari; dari += p; return h`<circle cx="60" cy="60" r="50" style="stroke:${x.w}" stroke-dasharray="${Math.max(.6, p - sela)} ${K2}" stroke-dashoffset="${-o}" transform="rotate(-90 60 60)"><title>${x.nama}: ${rp(x.v)}</title></circle>`; })}<text x="60" y="62">${singkat(r.omzet)}</text><text class="kt" x="60" y="75">total omzet</text></svg>
-    <div class="legenda">${atas.map(x => h`<div title="${x.nama}: ${rp(x.v)}"><i style="background:${x.w}"></i><span>${x.nama}</span><b class="angka">${persen(x.v)}</b></div>`)}</div>`;
+    <div class="legenda">${atas.map(x => h`<div title="${x.nama}: ${rp(x.v)}"><i style="background:${x.w}"></i><span>${x.nama}</span><b class="angka">${persen(x.v / r.omzet)}</b></div>`)}</div>`;
 }
 let cariStok = '', saringStok = '';
 async function halDashboard() {
@@ -506,13 +587,13 @@ async function halDashboard() {
     const mini = k => { const x = gr.deret.slice(-30), mx = Math.max(1, ...x.map(y => y[k])); return h`<div class="mini" aria-hidden="true">${x.map(y => h`<i style="height:${y[k] / mx * 100}%"></i>`)}</div>`; };
     const fisik = S.produk.filter(p => !p.jasa), habis = fisik.filter(p => p.stok <= 0), tipis = fisik.filter(p => p.stok > 0 && p.stok <= p.stok_min), aman = fisik.filter(p => p.stok > 0 && p.stok > p.stok_min);
     const ikonKartu = (ke, ik, w, l, v, s) => h`<a href="#/${ke}"><i style="background:${w}">${ikon(ik)}</i><span><small>${l}</small><b>${v}</b><small>${s}</small></span></a>`, berutang = k => S[k].filter(x => x.utang > 0).length;
-    isi($('#isi', m), h`<div class="atas2"><section class="kotak"><h2>Ringkasan penjualan</h2><div class="pokok"><div><span class="redup">Omzet</span><b>${rp(r.omzet)}</b></div><div><span class="redup">Laba kotor</span><b class="${r.laba < 0 ? 'merah' : ''}">${ada ? rp(r.laba) : 'Belum ada'}</b></div></div>${gr.html}
+    isi($('#isi', m), h`<div class="atas2"><section class="kotak"><h2>Ringkasan penjualan</h2><div class="pokok"><div><span class="redup">Omzet</span><b>${rp(r.omzet)}</b></div><div><span class="redup">Laba kotor${kl.sementara && ' (sementara)'}</span><b class="${r.laba < 0 ? 'merah' : ''}">${ada ? rp(r.laba) : 'Belum ada'}</b></div></div>${gr.html}
         <div class="tiga"><div><span class="redup kecil">Rata-rata per nota</span><b>${rp(r.nota ? r.omzet / r.nota : 0)}</b></div><div><span class="redup kecil">Pembelian</span><b>${rp(r.pembelian)}</b></div><div><span class="redup kecil">Belum lunas</span><b>${rp(r.belum_lunas)}</b></div></div></section>
       <section class="kotak"><h2>Omzet menurut pelanggan</h2>${donat(r)}</section></div>
       <div class="ikon4">${ikonKartu('pelanggan', 'pelanggan', '#2a66b8', 'Utang pelanggan', rp(r.total_piutang), berutang('pelanggan') + ' pelanggan')}${ikonKartu('pemasok', 'pemasok', '#b3471b', 'Utang ke pemasok', rp(r.total_hutang), berutang('pemasok') + ' pemasok')}${ikonKartu('barang', 'barang', '#14794f', 'Nilai stok', rp(r.nilai_stok), 'menurut catatan')}${ikonKartu('biaya', 'biaya', '#6250d6', 'Biaya', rp(r.total_biaya), 'operasional dan gaji')}</div>
       <div class="warna4"><div class="w1"><span class="l">Omzet</span><b>${rp(r.omzet)}</b><small>${banding(r.omzet, lalu.omzet)}</small>${mini('omzet')}</div>
         <div class="w2"><span class="l">Laba kotor</span><b>${ada ? rp(r.laba) : 'Belum ada'}</b><small>${kl.teks}</small></div>
-        <div class="w3"><span class="l">Laba setelah biaya</span><b>${ada ? rp(r.laba - r.total_biaya) : 'Belum ada'}</b><small>${kl.tanpaModal ? 'Belum lengkap, sebagian modal tidak tercatat' : 'Laba kotor dikurangi biaya toko'}</small></div>
+        <div class="w3"><span class="l">Laba setelah biaya</span><b>${ada ? rp(r.laba - r.total_biaya) : 'Belum ada'}</b><small>${kl.tanpaModal ? 'Belum lengkap, sebagian modal tidak tercatat' : kl.sementara ? 'Sementara, mengikuti laba kotor' : 'Laba kotor dikurangi biaya toko'}</small></div>
         <div class="w4"><span class="l">Transaksi</span><b>${n(r.nota)} nota</b><small>${banding(r.nota, lalu.nota)}</small>${mini('nota')}</div></div>
       <section class="kotak"><div class="kepala" style="margin-bottom:10px"><h2 style="margin:0 auto 0 0">Stok barang <span class="redup">· nilai ${rp(r.nilai_stok)}</span></h2><div class="pilih">${[['', 'Semua', fisik], ['ok', 'Aman', aman], ['utang', 'Menipis', tipis], ['batal', 'Habis', habis]].map(([k, t, x]) => h`<button data-st="${k}">${t} ${n(x.length)}</button>`)}</div><input type="search" id="caristok" placeholder="Cari barang" aria-label="Cari stok barang" style="width:200px" value="${cariStok}"></div><div class="tabel gulung" id="stok"></div></section>
       <section class="kotak"><h2>Penjualan terakhir</h2>${nota.length ? h`<div class="tabel" id="akhir"><table><tbody>${nota.slice(0, 8).map(x => h`<tr class="klik ${x.batal ? 'coret' : ''}" data-id="${x.id}"><td><button class="tautan">${x.pelanggan || 'Umum'}</button><div class="kecil redup">${x.nomor} · ${tgl(x.waktu)} ${jam(x.waktu)}</div></td><td class="k">${n(x.total)}<div>${status(x)}</div></td></tr>`)}</tbody></table></div>` : h`<p class="redup">Belum ada penjualan pada tanggal ini.</p>`}</section>`);
@@ -549,6 +630,7 @@ async function halLaporan() {
       ${daftar('Barang terlaris', r.produk, x => h`<tr><td>${x.nama}<div class="kecil redup">${n(x.qty)} ${x.satuan}</div></td><td class="k">${n(x.omzet)}</td></tr>`)}
       ${daftar('Pelanggan terbesar', r.pelanggan, x => h`<tr><td>${x.nama}<div class="kecil redup">${n(x.nota)} nota</div></td><td class="k">${n(x.omzet)}</td></tr>`)}</div>`);
     gr.pasang(m);
+    if ($('#stoklama', m)) $('#stoklama', m).onclick = () => formStokLama(r.buku_lama, r.nilai_stok, muat);
     $('#ekspor', m).href = 'api.php?' + new URLSearchParams({ r: 'ekspor', ...R.lap });
   };
   const [rt, pasang] = rentang('lap', 29, muat);

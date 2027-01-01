@@ -134,7 +134,7 @@ function impor_accurate(array $berkas, bool $simpan, ?int $user): array
     }
     if (!$barang || count($orang) < 2) throw new Galat('Unggah Daftar Barang, Daftar Pelanggan, dan Daftar Pemasok bersama-sama.');
     return transaksi(function () use ($barang, $orang, $buku, $user) {
-        if (nilai('SELECT (SELECT COUNT(*) FROM penjualan WHERE impor=0)+(SELECT COUNT(*) FROM pembelian WHERE impor=0)+(SELECT COUNT(*) FROM bayar)')) {
+        if (nilai('SELECT (SELECT COUNT(*) FROM penjualan WHERE impor=0)+(SELECT COUNT(*) FROM pembelian WHERE impor=0)+(SELECT COUNT(*) FROM bayar)+(SELECT COUNT(*) FROM opname)')) {
             throw new Galat('Sudah ada transaksi di aplikasi ini. Impor akan menimpanya, jadi tidak dijalankan.');
         }
         foreach (['mutasi', 'penjualan_item', 'pembelian_item', 'penjualan', 'pembelian', 'satuan_jual', 'produk', 'pelanggan', 'pemasok'] as $t) q("DELETE FROM $t");

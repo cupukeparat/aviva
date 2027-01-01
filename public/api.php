@@ -138,7 +138,7 @@ try {
 
     $umum = [
         'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran']],
-            'setelan' => setelan(), 'produk' => daftar_produk($admin), 'pelanggan' => daftar_pihak('piutang')]
+            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_'), ARRAY_FILTER_USE_KEY), 'produk' => daftar_produk($admin), 'pelanggan' => daftar_pihak('piutang')]
             + ($admin ? ['pemasok' => daftar_pihak('hutang')] : []),
         'GET nota' => fn() => nota($id, $admin),
         'GET daftar-nota' => function () {
@@ -170,6 +170,9 @@ try {
         'POST hapus-pihak' => fn() => hapus_pihak($d),
         'POST hapus-bayar' => fn() => hapus_bayar((int) ($d['id'] ?? 0)),
         'POST beli' => fn() => faktur_beli(buat_pembelian($d, $uid)),
+        'GET daftar-opname' => fn() => daftar_opname(),
+        'GET opname' => fn() => detail_opname((int) ($_GET['id'] ?? 0)),
+        'POST opname' => fn() => detail_opname(simpan_opname($d, $uid)),
         'POST stok' => fn() => ubah_stok($d, $uid),
         'POST batal' => fn() => batalkan($d, $uid),
         'POST pengguna' => fn() => ['id' => simpan_pengguna($d, $uid)],
@@ -177,6 +180,7 @@ try {
             if (teks($d, 'toko') === '') throw new Galat('Nama toko wajib diisi.');
             foreach (['toko', 'alamat', 'hp', 'kaki', 'stok_minus', 'kertas'] as $k) q('UPDATE setelan SET nilai=? WHERE kunci=?', [teks($d, $k), $k]);
         },
+        'POST stok-lama' => fn() => simpan_stok_lama($d),
         'POST impor' => fn() => impor_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan']), $uid),
     ];
     $k = ($post ? 'POST ' : 'GET ') . $r;

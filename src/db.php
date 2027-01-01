@@ -139,4 +139,12 @@ CREATE TABLE biaya(
   jumlah INTEGER NOT NULL CHECK(jumlah>0), metode TEXT NOT NULL, catatan TEXT NOT NULL DEFAULT '',
   pengguna_id INTEGER REFERENCES pengguna(id), klien_id TEXT UNIQUE);
 CREATE INDEX i_biaya_waktu ON biaya(waktu);
+SQL, <<<'SQL'
+CREATE TABLE opname(
+  id INTEGER PRIMARY KEY, nomor TEXT NOT NULL UNIQUE, waktu TEXT NOT NULL, catatan TEXT NOT NULL DEFAULT '',
+  pengguna_id INTEGER REFERENCES pengguna(id), klien_id TEXT UNIQUE);
+CREATE TABLE opname_item(
+  id INTEGER PRIMARY KEY, opname_id INTEGER NOT NULL REFERENCES opname(id), produk_id INTEGER NOT NULL REFERENCES produk(id),
+  nama TEXT NOT NULL, satuan TEXT NOT NULL, tercatat REAL NOT NULL, fisik REAL NOT NULL, selisih REAL NOT NULL, modal REAL NOT NULL);
+CREATE INDEX i_opname_item ON opname_item(opname_id);
 SQL];

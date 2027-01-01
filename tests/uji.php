@@ -126,7 +126,16 @@ sama(laporan(['dari' => '2025-01-01', 'sampai' => '2026-12-31'])['omzet'] - ($ha
 $lama = laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31']);
 $beliLama = (int) nilai("SELECT SUM(total) FROM pembelian WHERE impor=1 AND jenis='beli'");
 sama($beliLama > 0, true, 'data uji punya pembelian lama');
-sama([$lama['omzet_lama'], $lama['beli_lama'], $lama['laba']], [580000, $beliLama, 580000 - $beliLama + $l['laba']], 'laba data lama = penjualan dikurangi pembelian, ditambah laba nota baru');
+$akhir = $lama['buku_lama']['stok_akhir'];
+sama($akhir > 0, true, 'stok akhir bawaan dari saldo Accurate');
+sama([$lama['laba_tanpa_stok'], $lama['laba']], [580000 - $beliLama + $l['laba'], 580000 - ($beliLama - $akhir) + $l['laba']], 'laba buku lama dengan dan tanpa stok');
+simpan_stok_lama(['stok_awal' => '300000', 'stok_akhir' => '100000']);
+$lama = laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31']);
+sama($lama['laba_lama'], 580000 - (300000 + $beliLama - 100000), 'nilai stok yang diisi admin dipakai');
+sama(laporan(['dari' => '2099-01-01', 'sampai' => '2099-01-31'])['laba'], 0, 'rentang kosong tidak punya laba');
+simpan_stok_lama(['stok_awal' => '', 'stok_akhir' => '']);
+sama([buku_lama()['stok_awal'], buku_lama()['stok_akhir']], [null, $akhir], 'nilai stok bisa dikosongkan lagi');
+tolak(fn() => simpan_stok_lama(['stok_awal' => '-5']), 'angka', 'nilai stok bukan angka');
 
 /* ---- biaya ---- */
 $g = ['tanggal' => $hari, 'kategori' => 'Gaji', 'penerima' => 'Karyawan A', 'jumlah' => 1500000, 'metode' => 'transfer', 'klien_id' => 'b1'];
@@ -145,6 +154,23 @@ tolak(fn() => simpan_biaya(['jumlah' => 0] + $g, $u), 'Isi jumlah', 'biaya nol')
 tolak(fn() => simpan_biaya(['tanggal' => '2099-01-01'] + $g, $u), 'belum terjadi', 'tanggal depan');
 
 tolak(fn() => impor_accurate($berkas, true, $u), 'Sudah ada transaksi', 'impor tidak menimpa transaksi');
+
+/* ---- stock opname ---- */
+$pa = (int) nilai("SELECT id FROM produk WHERE nama='PAKAN A'");
+$awal = $stok();
+// Dihitung saat stok tercatat $awal, lalu terjual 10 sebelum disimpan.
+catat_mutasi($pa, 'keluar', -10, 'terjual sementara menghitung', $u);
+$op = ['klien_id' => 'o1', 'catatan' => 'gudang', 'item' => [['produk_id' => $pa, 'tercatat' => $awal, 'fisik' => $awal - 25]]];
+$o = simpan_opname($op, $u);
+sama($stok(), $awal - 35, 'opname menerapkan selisih tanpa menghapus penjualan');
+sama([simpan_opname($op, $u), $stok()], [$o, $awal - 35], 'opname terkirim dua kali dicatat sekali');
+sama([daftar_opname()[0]['barang'], daftar_opname()[0]['beda'], detail_opname($o)['item'][0]['selisih']], [1, 1, -25], 'riwayat opname');
+simpan_opname(['klien_id' => 'o2', 'item' => [['produk_id' => $pa, 'tercatat' => $stok(), 'fisik' => $stok()]]], $u);
+sama(nilai("SELECT COUNT(*) FROM mutasi WHERE jenis='opname' AND catatan LIKE 'SO-%'"), 1, 'hitungan cocok tidak membuat mutasi');
+tolak(fn() => simpan_opname(['item' => []], $u), 'Belum ada barang', 'opname kosong');
+tolak(fn() => simpan_opname(['item' => [['produk_id' => $pa, 'tercatat' => 1, 'fisik' => -1]]], $u), 'Hitungan', 'hitungan minus');
+tolak(fn() => simpan_opname(['item' => [$op['item'][0], $op['item'][0]]], $u), 'dua kali', 'barang dobel');
+sama(count(daftar_opname()), 2, 'opname yang ditolak tidak tersimpan');
 
 echo "$ok lolos, $gagal gagal\n";
 exit($gagal ? 1 : 0);

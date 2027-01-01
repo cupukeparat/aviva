@@ -111,6 +111,49 @@ function ubah_stok(array $d, int $user): void
     });
 }
 
+/**
+ * Simpan stock opname. Tiap baris membawa stok tercatat saat barang dihitung. Yang diterapkan adalah selisihnya,
+ * sehingga penjualan antara waktu menghitung dan menyimpan tidak ikut terhapus.
+ */
+function simpan_opname(array $d, int $user): int
+{
+    return transaksi(function () use ($d, $user) {
+        $klien = kunci_klien($d);
+        if ($klien && ($ada = nilai('SELECT id FROM opname WHERE klien_id=?', [$klien]))) return (int) $ada;
+        $baris = array_values((array) ($d['item'] ?? []));
+        if (!$baris) throw new Galat('Belum ada barang yang dihitung.');
+        $nomor = nomor_baru('opname', 'SO');
+        $id = sisip('INSERT INTO opname(nomor,waktu,catatan,pengguna_id,klien_id) VALUES(?,?,?,?,?)', [$nomor, sekarang(), teks($d, 'catatan'), $user, $klien]);
+        $sudah = [];
+        foreach ($baris as $b) {
+            $b = (array) $b;
+            $p = satu('SELECT * FROM produk WHERE id=? AND aktif=1 AND jasa=0', [(int) ($b['produk_id'] ?? 0)]);
+            if (!$p) throw new Galat('Ada barang yang sudah dihapus. Muat ulang halaman lalu periksa lagi.');
+            if (isset($sudah[$p['id']])) throw new Galat("{$p['nama']} tercatat dua kali.");
+            $sudah[$p['id']] = true;
+            $fisik = round(jumlah_masuk($b, 'fisik', "Hitungan {$p['nama']}", true), 3);
+            if (!is_numeric($b['tercatat'] ?? null)) throw new Galat("Stok tercatat {$p['nama']} tidak terbaca.");
+            $tercatat = round((float) $b['tercatat'], 3);
+            $selisih = round($fisik - $tercatat, 3);
+            q('INSERT INTO opname_item(opname_id,produk_id,nama,satuan,tercatat,fisik,selisih,modal) VALUES(?,?,?,?,?,?,?,?)',
+                [$id, $p['id'], $p['nama'], $p['satuan'], $tercatat, $fisik, $selisih, $p['modal']]);
+            if ($selisih != 0) catat_mutasi($p['id'], 'opname', $selisih, $nomor, $user);
+        }
+        return $id;
+    });
+}
+function daftar_opname(): array
+{
+    return semua('SELECT o.id,o.nomor,o.waktu,o.catatan,u.nama AS oleh,COUNT(i.id) AS barang,SUM(i.selisih<>0) AS beda,ROUND(SUM(i.selisih*i.modal)) AS nilai
+        FROM opname o JOIN opname_item i ON i.opname_id=o.id LEFT JOIN pengguna u ON u.id=o.pengguna_id GROUP BY o.id ORDER BY o.id DESC LIMIT 50');
+}
+function detail_opname(int $id): array
+{
+    $o = satu('SELECT o.*,u.nama AS oleh FROM opname o LEFT JOIN pengguna u ON u.id=o.pengguna_id WHERE o.id=?', [$id]);
+    if (!$o) throw new Galat('Stock opname tidak ditemukan.');
+    return $o + ['item' => semua('SELECT * FROM opname_item WHERE opname_id=? ORDER BY ABS(selisih*modal) DESC,nama', [$id])];
+}
+
 /** Nomor berurut per hari, misalnya AP-270101-001. */
 function nomor_baru(string $tabel, string $awalan): string
 {
@@ -429,6 +472,37 @@ function rentang(array $g): array
     return [$g['dari'] . ' 00:00:00', $g['sampai'] . ' 23:59:59'];
 }
 
+/**
+ * Margin buku lama Accurate: modal terjual = stok awal + pembelian - stok akhir.
+ * Nilai stok per tanggal tidak diketahui, jadi margin seluruh buku dipakai untuk setiap rentang tanggal.
+ */
+function buku_lama(): array
+{
+    $s = setelan();
+    $b = satu("SELECT COALESCE(SUM(total),0) AS omzet,substr(MIN(waktu),1,10) AS dari,substr(MAX(waktu),1,10) AS sampai FROM penjualan WHERE impor=1 AND batal=0 AND jenis='jual'");
+    $b['beli'] = (int) nilai("SELECT COALESCE(SUM(total),0) FROM pembelian WHERE impor=1 AND batal=0 AND jenis='beli'");
+    $b['stok_awal'] = isset($s['lama_stok_awal']) ? (int) $s['lama_stok_awal'] : null;
+    $b['stok_akhir_diisi'] = isset($s['lama_stok_akhir']);
+    $b['stok_akhir'] = $b['stok_akhir_diisi'] ? (int) $s['lama_stok_akhir']
+        : (int) round((float) nilai("SELECT SUM(m.qty*p.modal) FROM mutasi m JOIN produk p ON p.id=m.produk_id WHERE m.jenis='awal' AND m.catatan='Saldo dari Accurate'"));
+    $b['modal'] = (int) $b['stok_awal'] + $b['beli'] - $b['stok_akhir'];
+    $b['margin'] = $b['omzet'] > 0 ? ($b['omzet'] - $b['modal']) / $b['omzet'] : 0;
+    return $b;
+}
+
+/** Nilai stok awal dan akhir buku lama. Kosong berarti belum diketahui. */
+function simpan_stok_lama(array $d): void
+{
+    transaksi(function () use ($d) {
+        foreach (['stok_awal', 'stok_akhir'] as $k) {
+            $v = teks($d, $k);
+            if ($v !== '' && !preg_match('/^\d{1,15}$/', $v)) throw new Galat('Nilai stok harus berupa angka.');
+            q('DELETE FROM setelan WHERE kunci=?', ["lama_$k"]);
+            if ($v !== '') q('INSERT INTO setelan VALUES(?,?)', ["lama_$k", $v]);
+        }
+    });
+}
+
 function laporan(array $g): array
 {
     $r = rentang($g);
@@ -441,10 +515,13 @@ function laporan(array $g): array
     $laba = satu("SELECT COALESCE(SUM(i.jumlah*(1.0*j.total/MAX(j.subtotal,1))-i.modal),0) AS laba,
         COALESCE(SUM(i.jumlah*(1.0*j.total/MAX(j.subtotal,1))),0) AS dasar
         FROM penjualan_item i JOIN penjualan j ON j.id=i.penjualan_id WHERE i.modal IS NOT NULL AND $w", $r);
-    // Nota dari Accurate tidak punya rincian barang, jadi laba kotornya dihitung dari total: penjualan dikurangi pembelian.
+    // Nota dari Accurate tidak punya rincian barang. Laba kotornya dihitung dari margin seluruh buku lama (lihat buku_lama).
     $lama = satu("SELECT COALESCE(SUM(total),0) AS omzet,
         (SELECT COALESCE(SUM(total),0) FROM pembelian WHERE impor=1 AND batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?) AS beli
         FROM penjualan j WHERE j.impor=1 AND $w", [...$r, ...$r]);
+    $buku = buku_lama();
+    $labaLama = (int) round($lama['omzet'] * $buku['margin']);
+    $labaBaru = (int) round((float) $laba['laba']);
     // Nota dari Accurate tidak dihitung di kas karena tanggal bayarnya tidak diketahui.
     $kas = semua("SELECT metode,SUM(jual) AS jual,SUM(piutang) AS piutang,SUM(keluar) AS keluar,SUM(biaya) AS biaya FROM (
         SELECT metode,dibayar AS jual,0 AS piutang,0 AS keluar,0 AS biaya FROM penjualan j WHERE j.impor=0 AND $w
@@ -454,7 +531,7 @@ function laporan(array $g): array
         GROUP BY metode HAVING jual+piutang+keluar+biaya>0 ORDER BY metode", [...$r, ...$r, ...$r, ...$r]);
     $biaya = semua('SELECT kategori AS nama,COUNT(*) AS kali,SUM(jumlah) AS jumlah FROM biaya WHERE waktu BETWEEN ? AND ? GROUP BY kategori ORDER BY jumlah DESC', $r);
     return $ringkas + [
-        'laba' => (int) round((float) $laba['laba']) + $lama['omzet'] - $lama['beli'], 'laba_baru' => (int) round((float) $laba['laba']), 'laba_dasar' => (int) round((float) $laba['dasar']),
+        'laba' => $labaBaru + $labaLama, 'laba_baru' => $labaBaru, 'laba_lama' => $labaLama, 'laba_tanpa_stok' => $labaBaru + $lama['omzet'] - $lama['beli'], 'buku_lama' => $buku, 'laba_dasar' => (int) round((float) $laba['dasar']),
         'omzet_lama' => $lama['omzet'], 'beli_lama' => $lama['beli'], 'kas' => $kas, 'biaya' => $biaya, 'total_biaya' => array_sum(array_column($biaya, 'jumlah')), 'bulanan' => $bulanan,
         'pembelian' => (int) nilai("SELECT COALESCE(SUM(total),0) FROM pembelian WHERE batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?", $r),
         'deret' => semua("SELECT substr(waktu,1,$len) AS tgl,COUNT(*) AS nota,SUM(total) AS omzet FROM penjualan j WHERE $w GROUP BY 1 ORDER BY 1", $r),
