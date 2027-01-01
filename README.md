@@ -1,6 +1,6 @@
 # Kasir Aviva Putra Ndeso
 
-Aplikasi penjualan toko pakan ternak: kasir, stok, stock opname, utang pelanggan, pembelian, utang ke pemasok, biaya dan gaji, pajak masukan dari Coretax, serta laporan. Berjalan di browser komputer maupun HP.
+Aplikasi penjualan toko pakan ternak: kasir, stok, stock opname, utang pelanggan, pembelian, utang ke pemasok, biaya dan gaji, pajak masukan dari Coretax, kirim nota dan pengingat utang lewat WhatsApp (Fonnte), serta laporan. Berjalan di browser komputer maupun HP.
 
 Dibuat dengan PHP dan SQLite tanpa pustaka tambahan, jadi bisa dipasang di hosting biasa atau di satu komputer toko.
 

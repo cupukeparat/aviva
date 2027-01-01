@@ -176,4 +176,10 @@ INSERT INTO pajak_beli SELECT pembelian_id,id FROM pasangan_lama;
 DROP TABLE pasangan_lama;
 -- catatan dashboard dibuat dari data; yang disimpan hanya yang sudah ditandai selesai
 CREATE TABLE catatan_selesai(kunci TEXT PRIMARY KEY, waktu TEXT NOT NULL, pengguna_id INTEGER REFERENCES pengguna(id));
+SQL, <<<'SQL'
+-- catatan pengiriman WhatsApp; tanpa isi pesan dan tanpa token
+CREATE TABLE pesan_wa(
+  id INTEGER PRIMARY KEY, waktu TEXT NOT NULL, jenis TEXT NOT NULL, pelanggan_id INTEGER, dok_id INTEGER NOT NULL DEFAULT 0,
+  nomor TEXT NOT NULL, status TEXT NOT NULL, keterangan TEXT NOT NULL DEFAULT '', pengguna_id INTEGER);
+CREATE INDEX i_pesan_plg ON pesan_wa(pelanggan_id,jenis);
 SQL];

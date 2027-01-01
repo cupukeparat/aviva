@@ -6,6 +6,7 @@ require __DIR__ . '/../src/db.php';
 require __DIR__ . '/../src/toko.php';
 require __DIR__ . '/../src/impor.php';
 require __DIR__ . '/../src/coretax.php';
+require __DIR__ . '/../src/fonnte.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -99,6 +100,11 @@ function cadangan(): never
 {
     $t = folder_data() . '/cadangan-' . bin2hex(random_bytes(6)) . '.sqlite';
     db()->exec('VACUUM INTO ' . db()->quote($t));
+    // Token Fonnte tidak ikut: berkas unduhan sering disimpan atau dikirim ke tempat lain.
+    $c = new PDO('sqlite:' . $t);
+    $c->exec("DELETE FROM setelan WHERE kunci='fonnte_token'");
+    $c->exec('VACUUM');
+    $c = null;
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="cadangan-aviva-' . date('Y-m-d-Hi') . '.sqlite"');
     header('Content-Length: ' . filesize($t));
@@ -139,7 +145,7 @@ try {
 
     $umum = [
         'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran']],
-            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_'), ARRAY_FILTER_USE_KEY), 'produk' => daftar_produk($admin), 'pelanggan' => daftar_pihak('piutang')]
+            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 'produk' => daftar_produk($admin), 'pelanggan' => daftar_pihak('piutang')]
             + ($admin ? ['pemasok' => daftar_pihak('hutang')] : []),
         'GET nota' => fn() => nota($id, $admin),
         'GET daftar-nota' => function () {
@@ -150,11 +156,18 @@ try {
         },
         'GET pihak' => fn() => ($_GET['arah'] ?? '') === 'piutang' || $admin ? detail_pihak($_GET) : throw new Galat('Hanya admin yang bisa membuka pemasok.'),
         'GET harga-terakhir' => fn() => harga_terakhir($id),
+        'GET pesan-wa' => fn() => pesan_wa($_GET, $admin),
+        'POST kirim-wa' => fn() => kirim_wa($d, $uid, $admin),
         'POST jual' => fn() => nota(buat_penjualan($d, $uid), $admin),
         'POST pihak' => fn() => ['id' => simpan_pihak($d, $admin)],
         'POST bayar' => fn() => bayar_utang($d, $uid, $admin),
     ];
     $khusus = [
+        'GET fonnte' => fn() => keadaan_fonnte(),
+        'POST fonnte' => fn() => simpan_fonnte($d),
+        'POST cek-fonnte' => fn() => cek_fonnte(token_fonnte()),
+        'POST pengingat' => fn() => simpan_pengingat($d),
+        'GET jatuh-tempo' => fn() => jatuh_tempo(),
         'GET laporan' => fn() => laporan($_GET),
         'GET ekspor' => fn() => ekspor($_GET),
         'GET cadangan' => fn() => cadangan(),

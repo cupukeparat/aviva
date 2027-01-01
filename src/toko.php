@@ -32,7 +32,7 @@ function metode(array $d): string
     return $m;
 }
 function kunci_klien(array $d): ?string { return teks($d, 'klien_id', 64) ?: null; }
-function setelan(): array { return array_column(semua('SELECT * FROM setelan'), 'nilai', 'kunci') + ['pajak_hari' => '10']; }
+function setelan(): array { return array_column(semua('SELECT * FROM setelan'), 'nilai', 'kunci') + ['pajak_hari' => '10', 'tempo_hari' => '30', 'pesan_tagih' => PESAN_TAGIH]; }
 
 /* ---------- Produk & stok ---------- */
 

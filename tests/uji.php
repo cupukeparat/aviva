@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Jakarta');
 $tmp = sys_get_temp_dir() . '/aviva-uji-' . getmypid();
 mkdir($tmp);
 putenv("AVIVA_DATA=$tmp");
-foreach (['db', 'toko', 'impor', 'coretax'] as $f) require __DIR__ . "/../src/$f.php";
+foreach (['db', 'toko', 'impor', 'coretax', 'fonnte'] as $f) require __DIR__ . "/../src/$f.php";
 register_shutdown_function(function () use ($tmp) { array_map('unlink', glob("$tmp/*")); rmdir($tmp); });
 $ok = $gagal = 0;
 function sama(mixed $a, mixed $b, string $ket): void
@@ -237,6 +237,50 @@ file_put_contents("$tmp/c.csv", "\xEF\xBB\xBF" . implode(';', $jc) . "\n" . impl
 sama(impor_coretax(['c' => "$tmp/c.csv"], false)['ppn'], 110000, 'impor csv');
 tolak(fn() => impor_coretax(['k' => xlsx('keluaran', [['NPWP Pembeli', 'Nama Pembeli', 'Nomor Faktur Pajak', 'Tanggal Faktur Pajak', 'PPN'], ['1', 'X', '04002600000000009', '07/02/2026', '1']])], false), 'Pajak Keluaran', 'berkas pajak keluaran');
 tolak(fn() => impor_coretax(['b' => $berkas['barang']], false), 'judul kolom', 'berkas lain');
+
+/* ---- WhatsApp lewat Fonnte (server tiruan, tidak ada pesan yang benar-benar terkirim) ---- */
+foreach (['081234567890' => '6281234567890', '+62 812-3456-7890' => '6281234567890', '81234567890 / 0822' => '6281234567890'] as $a => $b) sama(nomor_wa((string) $a), $b, "nomor $a");
+foreach (['', '123', '0812'] as $a) tolak(fn() => nomor_wa($a), 'belum benar', "nomor salah '$a'");
+putenv('AVIVA_FONNTE=http://127.0.0.1:8097');
+putenv("CATAT_FONNTE=$tmp/fonnte.log");
+$srv = proc_open([PHP_BINARY, '-S', '127.0.0.1:8097', __DIR__ . '/fonnte-tiruan.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipa);
+register_shutdown_function(fn() => proc_terminate($srv));
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', 8097); $i++) usleep(100000);
+$kiriman = fn() => array_map(fn($b) => json_decode($b, true), file("$tmp/fonnte.log", FILE_IGNORE_NEW_LINES) ?: []);
+touch("$tmp/fonnte.log");
+q("INSERT INTO pelanggan(id,nama) VALUES(901,'Bu Contoh'),(902,'Pak Contoh')");
+foreach ([[901, 40, 150000], [901, 5, 20000], [902, 30, 70000]] as $i => [$g, $umur, $sisa])
+    q("INSERT INTO penjualan(nomor,waktu,pelanggan_id,subtotal,total,uang,dibayar,sisa,metode) VALUES(?,?,?,?,?,0,0,?,'tunai')", ["WA.$i", date('Y-m-d 08:00:00', strtotime("-$umur days")), $g, $sisa, $sisa, $sisa]);
+$jt = array_column(jatuh_tempo(), null, 'id');
+sama([isset($jt[902]), $jt[901]['nota'], $jt[901]['tagihan'], $jt[901]['umur']], [false, 1, 150000, 40], 'hanya nota lewat 30 hari yang jatuh tempo');
+sama([str_contains($jt[901]['isi'], 'Yth. Bu Contoh'), str_contains($jt[901]['isi'], 'Rp 150.000 dari 1 nota')], [true, true], 'isi pengingat');
+tolak(fn() => kirim_wa(['jenis' => 'tagihan', 'id' => 901, 'nomor' => '081234567890'], $u, true), 'belum diisi', 'kirim tanpa token');
+tolak(fn() => simpan_fonnte(['token' => 'salah-sekali']), 'tidak dikenal', 'token salah');
+sama(token_fonnte(), '', 'token salah tidak disimpan');
+tolak(fn() => simpan_fonnte(['token' => "token\r\nX: 1abc"]), 'tanpa spasi', 'token dengan baris baru');
+sama(simpan_fonnte(['token' => 'token-benar'])['tersambung'], true, 'token benar disimpan');
+sama([keadaan_fonnte()['ekor'], str_contains(json_encode(keadaan_fonnte()), 'token-benar')], ['enar', false], 'token tidak ditampilkan');
+kirim_wa(['jenis' => 'tagihan', 'id' => 901, 'nomor' => '0812-3456-7890'], $u, true);
+$kr = $kiriman();
+sama([count($kr), $kr[0]['target'], $kr[0]['countryCode'], $kr[0]['message'] === $jt[901]['isi'], nilai('SELECT hp FROM pelanggan WHERE id=901')], [1, '6281234567890', '0', true, '0812-3456-7890'], 'pengingat terkirim dan nomor tersimpan');
+tolak(fn() => kirim_wa(['jenis' => 'tagihan', 'id' => 901, 'nomor' => '081234567890'], $u, true), 'sudah diingatkan hari ini', 'pengingat kedua di hari yang sama');
+tolak(fn() => kirim_wa(['jenis' => 'tagihan', 'id' => 902, 'nomor' => '081234567890'], $u, false), 'Hanya admin', 'kasir mengirim tagihan');
+tolak(fn() => kirim_wa(['jenis' => 'tagihan', 'id' => 902, 'nomor' => '089900000001'], $u, true), 'Kuota', 'kuota habis');
+sama(nilai("SELECT status FROM pesan_wa ORDER BY id DESC LIMIT 1"), 'gagal', 'kiriman gagal tercatat');
+kirim_wa(['jenis' => 'tagihan', 'id' => 902, 'nomor' => '081234567891'], $u, true);
+sama(str_contains($kiriman()[1]['message'], 'Rp 70.000 dari 1 nota') && !str_contains($kiriman()[1]['message'], 'jatuh tempo'), true, 'belum jatuh tempo, kalimatnya lain; gagal boleh diulang');
+$nw = (int) nilai("SELECT MAX(id) FROM penjualan WHERE jenis='jual' AND batal=0 AND id IN (SELECT penjualan_id FROM penjualan_item)");
+kirim_wa(['jenis' => 'nota', 'id' => $nw, 'nomor' => '081234567892'], $u, false);
+sama(str_contains($kiriman()[2]['message'], 'Total: ' . rupiah((int) nilai('SELECT total FROM penjualan WHERE id=?', [$nw]))), true, 'kasir mengirim nota');
+putenv('AVIVA_FONNTE=http://127.0.0.1:1');
+tolak(fn() => kirim_wa(['jenis' => 'uji', 'nomor' => '081234567890'], $u, true), 'mungkin sudah terkirim', 'Fonnte tidak menjawab');
+sama(nilai("SELECT status FROM pesan_wa ORDER BY id DESC LIMIT 1"), 'tidak pasti', 'hasil tidak pasti tercatat');
+tolak(fn() => simpan_pengingat(['tempo_hari' => '400', 'pesan_tagih' => '']), '0 sampai 365', 'tempo terlalu besar');
+tolak(fn() => simpan_pengingat(['tempo_hari' => '30', 'pesan_tagih' => 'Halo']), '{tagihan}', 'pesan tanpa jumlah');
+simpan_pengingat(['tempo_hari' => '3', 'pesan_tagih' => '{nama}: {tagihan}']);
+sama(array_column(jatuh_tempo(), 'isi', 'id')[901], 'Bu Contoh: Rp 170.000', 'batas hari dan kalimat bisa diubah');
+simpan_fonnte(['hapus' => 1]);
+sama(token_fonnte(), '', 'token dihapus');
 
 echo "$ok lolos, $gagal gagal\n";
 exit($gagal ? 1 : 0);
