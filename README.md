@@ -16,6 +16,23 @@ php -S 0.0.0.0:8080 -t public
 
 Buka `http://localhost:8080`. Perangkat lain di jaringan yang sama bisa membuka `http://<alamat-IP-komputer>:8080`.
 
+## Memasang di VPS Ubuntu
+
+Arahkan A record domain ke IP VPS, lalu sebagai root:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/cupukeparat/aviva/HEAD/alat/pasang.sh -o pasang.sh
+bash pasang.sh pos.namadomain.com
+```
+
+Skrip ini memasang Nginx, PHP, HTTPS, akun admin, dan cadangan harian di `/var/backups/aviva`. Data toko disimpan di `/var/lib/aviva`. Jalankan lagi perintah yang sama untuk memperbarui aplikasi.
+
+Lupa kata sandi admin:
+
+```sh
+runuser -u www-data -- env AVIVA_DATA=/var/lib/aviva php /opt/aviva/alat/buat-admin.php admin --ganti
+```
+
 ## Memasang di hosting
 
 1. Unggah seluruh isi repo ke hosting.
