@@ -491,6 +491,7 @@ function donat(r) {
   return h`<svg class="donat" viewBox="0 0 120 120" role="img" aria-label="Pembagian omzet menurut pelanggan">${atas.map(x => { const p = x.v / r.omzet * K2, o = dari; dari += p; return h`<circle cx="60" cy="60" r="50" style="stroke:${x.w}" stroke-dasharray="${Math.max(.6, p - sela)} ${K2}" stroke-dashoffset="${-o}" transform="rotate(-90 60 60)"><title>${x.nama}: ${rp(x.v)}</title></circle>`; })}<text x="60" y="62">${singkat(r.omzet)}</text><text class="kt" x="60" y="75">total omzet</text></svg>
     <div class="legenda">${atas.map(x => h`<div title="${x.nama}: ${rp(x.v)}"><i style="background:${x.w}"></i><span>${x.nama}</span><b class="angka">${persen(x.v)}</b></div>`)}</div>`;
 }
+let cariStok = '', saringStok = '';
 async function halDashboard() {
   const m = utama(), t = new Date(), mundur = (d, x) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - x), j = t.getHours();
   const cepat = { 'Hari ini': [t, t], '7 hari': [mundur(t, 6), t], '30 hari': [mundur(t, 29), t], 'Bulan ini': [new Date(t.getFullYear(), t.getMonth(), 1), t] };
@@ -513,9 +514,17 @@ async function halDashboard() {
         <div class="w2"><span class="l">Laba kotor</span><b>${ada ? rp(r.laba) : 'Belum ada'}</b><small>${kl.teks}</small></div>
         <div class="w3"><span class="l">Laba setelah biaya</span><b>${ada ? rp(r.laba - r.total_biaya) : 'Belum ada'}</b><small>${kl.tanpaModal ? 'Belum lengkap, sebagian modal tidak tercatat' : 'Laba kotor dikurangi biaya toko'}</small></div>
         <div class="w4"><span class="l">Transaksi</span><b>${n(r.nota)} nota</b><small>${banding(r.nota, lalu.nota)}</small>${mini('nota')}</div></div>
-      <div class="atas2 rata"><section class="kotak"><h2>Penjualan terakhir</h2>${nota.length ? h`<div class="tabel" id="akhir"><table><tbody>${nota.slice(0, 8).map(x => h`<tr class="klik ${x.batal ? 'coret' : ''}" data-id="${x.id}"><td><button class="tautan">${x.pelanggan || 'Umum'}</button><div class="kecil redup">${x.nomor} · ${tgl(x.waktu)} ${jam(x.waktu)}</div></td><td class="k">${n(x.total)}<div>${status(x)}</div></td></tr>`)}</tbody></table></div>` : h`<p class="redup">Belum ada penjualan pada tanggal ini.</p>`}</section>
-      <section class="kotak"><h2>Status stok</h2><p class="kecil"><span class="cap ok">Aman ${n(aman.length)}</span> <span class="cap utang">Menipis ${n(tipis.length)}</span> <span class="cap batal">Habis ${n(habis.length)}</span></p>
-        <div class="tabel"><table><tbody>${[...tipis, ...habis, ...aman.sort((x, y) => x.stok * x.modal - y.stok * y.modal)].slice(0, 7).map(p => h`<tr><td><b>${p.nama}</b><div class="kecil redup">${p.stok > 0 ? stokTeks(p) : 'Tidak ada stok'}</div></td><td class="k">${p.stok <= 0 ? h`<span class="cap batal">Habis</span>` : p.stok <= p.stok_min ? h`<span class="cap utang">Menipis</span>` : h`<span class="cap ok">Aman</span>`}</td></tr>`)}<tr><td colspan="2"><a class="tautan" href="#/barang">Lihat semua barang</a></td></tr></tbody></table></div></section></div>`);
+      <section class="kotak"><div class="kepala" style="margin-bottom:10px"><h2 style="margin:0 auto 0 0">Stok barang <span class="redup">· nilai ${rp(r.nilai_stok)}</span></h2><div class="pilih">${[['', 'Semua', fisik], ['ok', 'Aman', aman], ['utang', 'Menipis', tipis], ['batal', 'Habis', habis]].map(([k, t, x]) => h`<button data-st="${k}">${t} ${n(x.length)}</button>`)}</div><input type="search" id="caristok" placeholder="Cari barang" aria-label="Cari stok barang" style="width:200px" value="${cariStok}"></div><div class="tabel gulung" id="stok"></div></section>
+      <section class="kotak"><h2>Penjualan terakhir</h2>${nota.length ? h`<div class="tabel" id="akhir"><table><tbody>${nota.slice(0, 8).map(x => h`<tr class="klik ${x.batal ? 'coret' : ''}" data-id="${x.id}"><td><button class="tautan">${x.pelanggan || 'Umum'}</button><div class="kecil redup">${x.nomor} · ${tgl(x.waktu)} ${jam(x.waktu)}</div></td><td class="k">${n(x.total)}<div>${status(x)}</div></td></tr>`)}</tbody></table></div>` : h`<p class="redup">Belum ada penjualan pada tanggal ini.</p>`}</section>`);
+    const gambarStok = () => {
+      const jenis = p => p.stok <= 0 ? 'batal' : p.stok <= p.stok_min ? 'utang' : 'ok', nilai = p => Math.max(0, p.stok) * p.modal;
+      const x = fisik.filter(p => (!saringStok || jenis(p) === saringStok) && (p.nama + ' ' + (p.kode || '')).toLowerCase().includes(cariStok.toLowerCase())).sort((a, b) => nilai(b) - nilai(a) || a.nama.localeCompare(b.nama));
+      $$('[data-st]', m).forEach(b => b.setAttribute('aria-pressed', b.dataset.st === saringStok));
+      isi($('#stok', m), x.length ? h`<table><thead><tr><th>Barang</th><th class="k">Stok</th><th class="k">Nilai</th><th class="sembunyi-hp">Status</th></tr></thead><tbody>${x.map(p => h`<tr><td><b>${p.nama}</b><div class="kecil redup">${p.kategori}</div></td><td class="k">${stokTeks(p)}</td><td class="k">${n(Math.round(nilai(p)))}</td><td class="sembunyi-hp"><span class="cap ${jenis(p)}">${{ ok: 'Aman', utang: 'Menipis', batal: 'Habis' }[jenis(p)]}</span></td></tr>`)}</tbody></table>` : kosong('Tidak ada barang yang cocok.'));
+    };
+    $$('[data-st]', m).forEach(b => b.onclick = () => { saringStok = b.dataset.st; gambarStok(); });
+    $('#caristok', m).oninput = e => { cariStok = e.target.value; gambarStok(); };
+    gambarStok();
     gr.pasang(m);
     if ($('#akhir', m)) $('#akhir', m).onclick = e => { const b = e.target.closest('[data-id]'); if (b) aksi(null, async () => lihatNota(await api('nota', undefined, { id: b.dataset.id }))); };
   };
