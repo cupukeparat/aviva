@@ -57,7 +57,7 @@ tr.klik{cursor:pointer}tr.klik:hover td{background:#f5f8f6}tr.coret td{color:var
 .kosong{padding:2rem 1rem;text-align:center;color:var(--redup)}
 .lompat{display:none}
 /* laporan */
-.angka4{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));background:var(--kertas);border:1px solid var(--garis);border-radius:10px;margin-bottom:1rem;overflow:hidden}
+.angka4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));background:var(--kertas);border:1px solid var(--garis);border-radius:10px;margin-bottom:1rem;overflow:hidden}
 .angka4>div{padding:.9rem 1rem;box-shadow:1px 1px 0 var(--garis)}.angka4 b{display:block;font-size:1.3rem;font-weight:700;white-space:nowrap}
 .grafik{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid #b9c5bd;position:relative}
 .grafik .btg{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;background:none;border:0;padding:0;min-width:0}

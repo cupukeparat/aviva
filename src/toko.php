@@ -378,6 +378,44 @@ function hapus_bayar(int $id): void
     });
 }
 
+/* ---------- Biaya ---------- */
+
+function simpan_biaya(array $d, int $user): int
+{
+    $tgl = teks($d, 'tanggal', 10);
+    [$waktu] = rentang(['dari' => $tgl, 'sampai' => $tgl]);
+    if ($tgl > date('Y-m-d')) throw new Galat('Tanggal biaya belum terjadi.');
+    $kategori = teks($d, 'kategori', 60);
+    if ($kategori === '') throw new Galat('Jenis biaya wajib diisi.');
+    $jumlah = rupiah_masuk($d, 'jumlah', 'Jumlah biaya');
+    if ($jumlah <= 0) throw new Galat('Isi jumlah biaya.');
+    $penerima = teks($d, 'penerima', 100);
+    if (strcasecmp($kategori, 'Gaji') === 0 && $penerima === '') throw new Galat('Isi nama karyawan yang digaji.');
+    // Ejaan yang sama dengan sebelumnya, supaya "listrik" dan "Listrik" terkumpul di laporan.
+    $kategori = nilai('SELECT kategori FROM biaya WHERE kategori=? LIMIT 1', [$kategori]) ?: $kategori;
+    $isi = [$waktu, $kategori, $penerima, $jumlah, metode($d), teks($d, 'catatan')];
+    $id = (int) ($d['id'] ?? 0);
+    if ($id) {
+        if (!q('UPDATE biaya SET waktu=?,kategori=?,penerima=?,jumlah=?,metode=?,catatan=? WHERE id=?', [...$isi, $id])->rowCount()) throw new Galat('Biaya tidak ditemukan.');
+        return $id;
+    }
+    $klien = kunci_klien($d);
+    return transaksi(function () use ($klien, $isi, $user) {
+        if ($klien && ($ada = nilai('SELECT id FROM biaya WHERE klien_id=?', [$klien]))) return (int) $ada;
+        return sisip('INSERT INTO biaya(waktu,kategori,penerima,jumlah,metode,catatan,pengguna_id,klien_id) VALUES(?,?,?,?,?,?,?,?)', [...$isi, $user, $klien]);
+    });
+}
+
+function daftar_biaya(array $g): array
+{
+    return [
+        'baris' => semua('SELECT b.*,u.nama AS oleh FROM biaya b LEFT JOIN pengguna u ON u.id=b.pengguna_id WHERE b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC', rentang($g)),
+        'kategori' => array_column(semua('SELECT DISTINCT kategori FROM biaya ORDER BY kategori'), 'kategori'),
+        // Nama yang pernah dipakai beserta jumlah terakhirnya, untuk mengisi gaji berikutnya.
+        'penerima' => semua("SELECT kategori,penerima,jumlah,MAX(id) AS akhir FROM biaya WHERE penerima<>'' GROUP BY kategori,penerima ORDER BY penerima"),
+    ];
+}
+
 /* ---------- Laporan ---------- */
 
 function rentang(array $g): array
@@ -404,13 +442,15 @@ function laporan(array $g): array
         COALESCE(SUM(i.jumlah*(1.0*j.total/MAX(j.subtotal,1))),0) AS dasar
         FROM penjualan_item i JOIN penjualan j ON j.id=i.penjualan_id WHERE i.modal IS NOT NULL AND $w", $r);
     // Nota dari Accurate tidak dihitung di kas karena tanggal bayarnya tidak diketahui.
-    $kas = semua("SELECT metode,SUM(jual) AS jual,SUM(piutang) AS piutang,SUM(keluar) AS keluar FROM (
-        SELECT metode,dibayar AS jual,0 AS piutang,0 AS keluar FROM penjualan j WHERE j.impor=0 AND $w
-        UNION ALL SELECT metode,0,CASE WHEN arah='piutang' THEN jumlah ELSE 0 END,CASE WHEN arah='hutang' THEN jumlah ELSE 0 END FROM bayar WHERE waktu BETWEEN ? AND ?
-        UNION ALL SELECT metode,0,0,dibayar FROM pembelian WHERE impor=0 AND batal=0 AND waktu BETWEEN ? AND ?)
-        GROUP BY metode HAVING jual+piutang+keluar>0 ORDER BY metode", [...$r, ...$r, ...$r]);
+    $kas = semua("SELECT metode,SUM(jual) AS jual,SUM(piutang) AS piutang,SUM(keluar) AS keluar,SUM(biaya) AS biaya FROM (
+        SELECT metode,dibayar AS jual,0 AS piutang,0 AS keluar,0 AS biaya FROM penjualan j WHERE j.impor=0 AND $w
+        UNION ALL SELECT metode,0,CASE WHEN arah='piutang' THEN jumlah ELSE 0 END,CASE WHEN arah='hutang' THEN jumlah ELSE 0 END,0 FROM bayar WHERE waktu BETWEEN ? AND ?
+        UNION ALL SELECT metode,0,0,dibayar,0 FROM pembelian WHERE impor=0 AND batal=0 AND waktu BETWEEN ? AND ?
+        UNION ALL SELECT metode,0,0,0,jumlah FROM biaya WHERE waktu BETWEEN ? AND ?)
+        GROUP BY metode HAVING jual+piutang+keluar+biaya>0 ORDER BY metode", [...$r, ...$r, ...$r, ...$r]);
+    $biaya = semua('SELECT kategori AS nama,COUNT(*) AS kali,SUM(jumlah) AS jumlah FROM biaya WHERE waktu BETWEEN ? AND ? GROUP BY kategori ORDER BY jumlah DESC', $r);
     return $ringkas + [
-        'laba' => (int) round((float) $laba['laba']), 'laba_dasar' => (int) round((float) $laba['dasar']), 'kas' => $kas, 'bulanan' => $bulanan,
+        'laba' => (int) round((float) $laba['laba']), 'laba_dasar' => (int) round((float) $laba['dasar']), 'kas' => $kas, 'biaya' => $biaya, 'total_biaya' => array_sum(array_column($biaya, 'jumlah')), 'bulanan' => $bulanan,
         'pembelian' => (int) nilai("SELECT COALESCE(SUM(total),0) FROM pembelian WHERE batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?", $r),
         'deret' => semua("SELECT substr(waktu,1,$len) AS tgl,COUNT(*) AS nota,SUM(total) AS omzet FROM penjualan j WHERE $w GROUP BY 1 ORDER BY 1", $r),
         'produk' => semua("SELECT i.nama,i.satuan,SUM(i.qty) AS qty,SUM(i.jumlah) AS omzet FROM penjualan_item i

@@ -20,11 +20,12 @@ function db(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
     $pdo->exec('PRAGMA busy_timeout=8000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
-    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 1) {
+    $versi = fn() => (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+    if ($versi() < count(SKEMA)) {
         $pdo->exec('BEGIN IMMEDIATE');
-        if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 1) {
-            $pdo->exec(SKEMA);
-            $pdo->exec('PRAGMA user_version=1');
+        for ($v = $versi(); $v < count(SKEMA); $v++) {
+            $pdo->exec(SKEMA[$v]);
+            $pdo->exec('PRAGMA user_version=' . ($v + 1));
         }
         $pdo->exec('COMMIT');
     }
@@ -62,7 +63,8 @@ function transaksi(callable $f, bool $simpan = true): mixed
     }
 }
 
-const SKEMA = <<<'SQL'
+/** Perubahan basis data berurutan. Jangan ubah yang lama, tambahkan di akhir. */
+const SKEMA = [<<<'SQL'
 CREATE TABLE pengguna(
   id INTEGER PRIMARY KEY, nama TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   sandi TEXT NOT NULL, peran TEXT NOT NULL CHECK(peran IN('admin','kasir')), aktif INTEGER NOT NULL DEFAULT 1);
@@ -131,4 +133,10 @@ CREATE INDEX i_mutasi ON mutasi(produk_id);
 CREATE TABLE setelan(kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL);
 INSERT INTO setelan VALUES('toko','Aviva Putra Ndeso'),('alamat',''),('hp',''),
   ('kaki','Terima kasih, semoga ternaknya sehat.'),('stok_minus','0'),('kertas','80');
-SQL;
+SQL, <<<'SQL'
+CREATE TABLE biaya(
+  id INTEGER PRIMARY KEY, waktu TEXT NOT NULL, kategori TEXT NOT NULL COLLATE NOCASE, penerima TEXT NOT NULL DEFAULT '',
+  jumlah INTEGER NOT NULL CHECK(jumlah>0), metode TEXT NOT NULL, catatan TEXT NOT NULL DEFAULT '',
+  pengguna_id INTEGER REFERENCES pengguna(id), klien_id TEXT UNIQUE);
+CREATE INDEX i_biaya_waktu ON biaya(waktu);
+SQL];

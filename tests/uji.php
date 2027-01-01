@@ -120,8 +120,25 @@ $hari = date('Y-m-d');
 $l = laporan(['dari' => $hari, 'sampai' => $hari]);
 sama([$l['nota'], $l['omzet']], [1, 830000], 'omzet tidak memuat nota batal');
 sama($l['laba'], (int) round(810250 * (830000 / 830250) - 102.5 * 7000), 'laba kotor setelah potongan');
-sama(array_column($l['kas'], null, 'metode')['tunai'], ['metode' => 'tunai', 'jual' => 830000, 'piutang' => 100000, 'keluar' => 0], 'uang masuk');
+sama(array_column($l['kas'], null, 'metode')['tunai'], ['metode' => 'tunai', 'jual' => 830000, 'piutang' => 100000, 'keluar' => 0, 'biaya' => 0], 'uang masuk');
 sama(laporan(['dari' => '2025-01-01', 'sampai' => '2026-12-31'])['omzet'] - ($hari <= '2026-12-31' ? 830000 : 0), 580000, 'saldo lama tidak masuk omzet');
+
+/* ---- biaya ---- */
+$g = ['tanggal' => $hari, 'kategori' => 'Gaji', 'penerima' => 'Karyawan A', 'jumlah' => 1500000, 'metode' => 'transfer', 'klien_id' => 'b1'];
+$b1 = simpan_biaya($g, $u);
+sama(simpan_biaya($g, $u), $b1, 'biaya terkirim dua kali dicatat sekali');
+simpan_biaya(['tanggal' => $hari, 'kategori' => 'Listrik', 'jumlah' => 200000], $u);
+simpan_biaya(['tanggal' => $hari, 'kategori' => 'listrik', 'jumlah' => 50000], $u);
+simpan_biaya(['tanggal' => '2026-01-10', 'kategori' => 'Listrik', 'jumlah' => 999], $u);
+simpan_biaya(['id' => $b1, 'jumlah' => 1600000] + $g, $u);
+$lb = laporan(['dari' => $hari, 'sampai' => $hari]);
+sama([$lb['total_biaya'], array_column($lb['biaya'], 'jumlah', 'nama')], [1850000, ['Gaji' => 1600000, 'Listrik' => 250000]], 'biaya per jenis pada tanggalnya');
+sama([$lb['laba'], $lb['omzet']], [$l['laba'], $l['omzet']], 'biaya tidak mengubah omzet dan laba kotor');
+sama(array_column($lb['kas'], 'biaya', 'metode'), ['transfer' => 1600000, 'tunai' => 250000], 'biaya masuk uang keluar');
+tolak(fn() => simpan_biaya(['penerima' => ''] + $g, $u), 'karyawan', 'gaji tanpa nama');
+tolak(fn() => simpan_biaya(['jumlah' => 0] + $g, $u), 'Isi jumlah', 'biaya nol');
+tolak(fn() => simpan_biaya(['tanggal' => '2099-01-01'] + $g, $u), 'belum terjadi', 'tanggal depan');
+
 tolak(fn() => impor_accurate($berkas, true, $u), 'Sudah ada transaksi', 'impor tidak menimpa transaksi');
 
 echo "$ok lolos, $gagal gagal\n";

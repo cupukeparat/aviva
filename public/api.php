@@ -160,6 +160,9 @@ try {
         'GET pengguna' => fn() => semua('SELECT id,nama,username,peran,aktif FROM pengguna ORDER BY nama'),
         'GET daftar-beli' => fn() => semua("SELECT b.id,b.nomor,b.faktur,b.waktu,b.total,b.sisa,b.batal,b.impor,g.nama AS pemasok FROM pembelian b
             JOIN pemasok g ON g.id=b.pemasok_id WHERE b.jenis='beli' AND b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC LIMIT 300", rentang($_GET)),
+        'GET biaya' => fn() => daftar_biaya($_GET),
+        'POST biaya' => fn() => ['id' => simpan_biaya($d, $uid)],
+        'POST hapus-biaya' => fn() => q('DELETE FROM biaya WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,
         'GET beli' => fn() => faktur_beli($id),
         'GET mutasi' => fn() => semua('SELECT m.*,u.nama AS oleh FROM mutasi m LEFT JOIN pengguna u ON u.id=m.pengguna_id WHERE produk_id=? ORDER BY m.id DESC LIMIT 100', [$id]),
         'POST produk' => fn() => ['id' => simpan_produk($d, $uid)],
