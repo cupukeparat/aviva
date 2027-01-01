@@ -190,4 +190,11 @@ CREATE TABLE surat_jalan(
   id INTEGER PRIMARY KEY, penjualan_id INTEGER NOT NULL UNIQUE REFERENCES penjualan(id) ON DELETE CASCADE, nomor TEXT NOT NULL UNIQUE,
   waktu TEXT NOT NULL, penerima TEXT NOT NULL, alamat TEXT NOT NULL DEFAULT '', hp TEXT NOT NULL DEFAULT '',
   sopir TEXT NOT NULL DEFAULT '', kendaraan TEXT NOT NULL DEFAULT '', pengguna_id INTEGER REFERENCES pengguna(id));
+SQL, <<<'SQL'
+CREATE TABLE pegawai(
+  id INTEGER PRIMARY KEY, nama TEXT NOT NULL UNIQUE COLLATE NOCASE, jabatan TEXT NOT NULL, hp TEXT NOT NULL DEFAULT '',
+  kendaraan TEXT NOT NULL DEFAULT '', catatan TEXT NOT NULL DEFAULT '', aktif INTEGER NOT NULL DEFAULT 1);
+-- nama sopir tetap disalin ke surat jalan, jadi cetakan lama tidak berubah saat data pegawai diubah
+ALTER TABLE surat_jalan ADD COLUMN sopir_id INTEGER REFERENCES pegawai(id);
+CREATE INDEX i_sj_waktu ON surat_jalan(waktu);
 SQL];

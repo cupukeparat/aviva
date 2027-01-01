@@ -8,6 +8,7 @@ require __DIR__ . '/../src/impor.php';
 require __DIR__ . '/../src/coretax.php';
 require __DIR__ . '/../src/fonnte.php';
 require __DIR__ . '/../src/hak.php';
+require __DIR__ . '/../src/pegawai.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -154,7 +155,8 @@ try {
             'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 
             'produk' => $punya('dashboard', 'kasir', 'barang', 'opname', 'pembelian', 'laporan') ? daftar_produk($modal) : [],
             'pelanggan' => $punya('dashboard', 'kasir', 'pelanggan') ? daftar_pihak('piutang') : [],
-            'pemasok' => $punya('dashboard', 'pembelian', 'pemasok') ? daftar_pihak('hutang') : []],
+            'pemasok' => $punya('dashboard', 'pembelian', 'pemasok') ? daftar_pihak('hutang') : [],
+            'sopir' => $punya('kasir', 'nota') ? daftar_sopir() : []],
         'GET nota' => fn() => nota($id, $admin),
         'GET daftar-nota' => function () {
             $cari = '%' . addcslashes(teks($_GET, 'cari', 60), '%_\\') . '%';
@@ -185,6 +187,8 @@ try {
         'GET pengguna' => fn() => array_map(fn($p) => ['menu' => menu_pengguna($p)] + $p, semua('SELECT id,nama,username,peran,aktif,menu FROM pengguna ORDER BY nama')),
         'GET daftar-beli' => fn() => semua("SELECT b.id,b.nomor,b.faktur,b.waktu,b.total,b.sisa,b.batal,b.impor,g.nama AS pemasok FROM pembelian b
             JOIN pemasok g ON g.id=b.pemasok_id WHERE b.jenis='beli' AND b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC LIMIT 300", rentang($_GET)),
+        'GET pegawai' => fn() => daftar_pegawai($_GET),
+        'POST pegawai' => fn() => ['id' => simpan_pegawai($d)],
         'GET biaya' => fn() => daftar_biaya($_GET),
         'POST biaya' => fn() => ['id' => simpan_biaya($d, $uid)],
         'POST hapus-biaya' => fn() => q('DELETE FROM biaya WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,

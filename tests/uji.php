@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Jakarta');
 $tmp = sys_get_temp_dir() . '/aviva-uji-' . getmypid();
 mkdir($tmp);
 putenv("AVIVA_DATA=$tmp");
-foreach (['db', 'toko', 'impor', 'coretax', 'fonnte', 'hak'] as $f) require __DIR__ . "/../src/$f.php";
+foreach (['db', 'toko', 'impor', 'coretax', 'fonnte', 'hak', 'pegawai'] as $f) require __DIR__ . "/../src/$f.php";
 register_shutdown_function(function () use ($tmp) { array_map('unlink', glob("$tmp/*")); rmdir($tmp); });
 $ok = $gagal = 0;
 function sama(mixed $a, mixed $b, string $ket): void
@@ -299,10 +299,31 @@ sama(nilai('SELECT COUNT(*) FROM penjualan'), $jn, 'nota batal tersimpan jika su
 batalkan(['arah' => 'piutang', 'id' => $ns['id'], 'alasan' => 'uji'], $u);
 tolak(fn() => tulis_surat_jalan($ns['id'], ['penerima' => 'X'], $u), 'sudah dibatalkan', 'surat jalan untuk nota batal');
 
+/* ---- pegawai dan penugasan sopir ---- */
+$sp = simpan_pegawai(['nama' => 'Joko', 'jabatan' => 'sopir', 'kendaraan' => 'ae 99 zz', 'aktif' => 1]);
+$gd = simpan_pegawai(['nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1]);
+sama(daftar_sopir(), [['id' => $sp, 'nama' => 'Joko', 'kendaraan' => 'AE 99 ZZ']], 'hanya jabatan sopir yang bisa dipilih');
+tolak(fn() => simpan_pegawai(['nama' => 'JOKO', 'jabatan' => 'Kernet']), 'sudah ada', 'nama pegawai dobel');
+tolak(fn() => simpan_pegawai(['nama' => 'X', 'jabatan' => '']), 'wajib diisi', 'pegawai tanpa jabatan');
+$sj = fn(array $x) => nota($jual([$b1], ['penerima' => 'Pak Contoh'] + $x), false);
+$t1 = $sj(['sopir_id' => (string) $sp]);
+sama([$t1['surat_jalan']['sopir_id'], $t1['surat_jalan']['sopir']], [$sp, 'Joko'], 'sopir dari daftar pegawai');
+sama([$sj(['sopir_id' => 'lain', 'sopir' => 'joko'])['surat_jalan']['sopir_id'], $sj(['sopir_id' => 'lain', 'sopir' => 'Orang Ekspedisi'])['surat_jalan']['sopir_id'], $sj(['sopir_id' => '', 'sopir' => 'sisa'])['surat_jalan']['sopir']], [$sp, null, ''], 'nama ketikan dikenali, nama lain tetap boleh');
+tolak(fn() => $sj(['sopir_id' => (string) $gd]), 'tidak ada di daftar', 'pegawai gudang bukan sopir');
+simpan_pegawai(['id' => $sp, 'nama' => 'Joko S', 'jabatan' => 'Sopir', 'aktif' => 0]);
+tolak(fn() => $sj(['sopir_id' => (string) $sp]), 'tidak ada di daftar', 'sopir nonaktif');
+transaksi(fn() => tulis_surat_jalan($t1['id'], ['penerima' => 'Bu Contoh', 'sopir_id' => (string) $sp], $u));
+sama(nota($t1['id'], false)['surat_jalan']['penerima'], 'Bu Contoh', 'surat jalan lama dengan sopir nonaktif masih bisa diubah');
+$hr = ['dari' => date('Y-m-d'), 'sampai' => date('Y-m-d')];
+$tg = daftar_pegawai($hr)['tugas'];
+sama([count(array_filter($tg, fn($x) => $x['sopir_id'] === $sp)), count($tg)], [2, 4], 'daftar penugasan');
+batalkan(['arah' => 'piutang', 'id' => $t1['id'], 'alasan' => 'uji'], $u);
+sama(count(daftar_pegawai($hr)['tugas']), 3, 'nota batal tidak dihitung sebagai tugas');
+
 /* ---- hak akses menu ---- */
 $kr = fn(?string $m) => menu_pengguna(['peran' => 'kasir', 'menu' => $m]);
 sama($kr(null), ['kasir', 'nota', 'barang', 'pelanggan'], 'karyawan lama tetap memakai menu bawaan');
-sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [12, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
+sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [13, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
 sama(susun_menu(['laporan', 'kasir', 'pengaturan', 'kasir']), 'kasir,laporan', 'menu disusun dari daftar resmi');
 foreach ([[], ['pengaturan'], null, 'x'] as $m) tolak(fn() => susun_menu($m), 'paling sedikit', 'tanpa menu');
 preg_match('/\$alamat = \[(.*?)\n    \];/s', file_get_contents(__DIR__ . '/../public/api.php'), $ap);

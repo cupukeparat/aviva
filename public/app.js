@@ -65,7 +65,7 @@ const pilihMetode = (nama = 'metode') => h`<label>Cara bayar<select name="${nama
 const kosong = s => h`<div class="kosong">${s}</div>`;
 
 /* ---------- keadaan ---------- */
-const S = { saya: null, produk: [], pelanggan: [], pemasok: [], setelan: {}, putus: false };
+const S = { saya: null, produk: [], pelanggan: [], pemasok: [], sopir: [], setelan: {}, putus: false };
 const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', sj: null, klien: acak() });
 let K = notaBaru();
 const admin = () => S.saya?.peran === 'admin', bisa = k => !!S.saya?.menu?.includes(k);
@@ -85,6 +85,7 @@ const IKON = {
   pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   opname: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M8.5 10l1.5 1.5 2.5-3M8.5 16l1.5 1.5 2.5-3M15 10.5h1M15 16.5h1"/>',
   pajak: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M10 18l6-6"/><circle cx="10.5" cy="12.5" r="1"/><circle cx="15.5" cy="17.5" r="1"/>',
+  pegawai: '<circle cx="9" cy="8" r="3.5"/><path d="M2.500 20c.5-3.800 3-6 6.500-6s6 2.200 6.500 6M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .9 3.200 2.800 3.500 5.500"/>',
   tema: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
   karung: '<path d="M6 9h12l2 12H4zM8 9L7 3h10l-1 6"/><path d="M12 18v-5M12 15.5c-1.800 0-2.600-.9-2.600-2.300M12 15.5c1.800 0 2.600-.9 2.600-2.300"/>',
 };
@@ -112,7 +113,7 @@ function gerbang(baru) {
 const HAL = {
   dashboard: ['Dashboard', halDashboard],
   kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname], pelanggan: ['Pelanggan', () => halPihak('piutang')],
-  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], biaya: ['Biaya', halBiaya], laporan: ['Laporan', halLaporan], pengaturan: ['Pengaturan', halAtur],
+  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], pegawai: ['Pegawai', halPegawai], biaya: ['Biaya', halBiaya], laporan: ['Laporan', halLaporan], pengaturan: ['Pengaturan', halAtur],
 };
 async function mulai() { await segarkan(); buka(); }
 function buka() {
@@ -210,14 +211,27 @@ function gambarNota() {
   $('#utang').onclick = () => { K.uang = '0'; $('#uang').value = '0'; segarTotal(); if (!K.pelanggan) $('#plg').focus(); };
   $('#cat').oninput = e => K.catatan = e.target.value;
   $('#pakaisj').onchange = e => { K.sj = e.target.checked ? {} : null; gambarNota(); $(K.sj ? '#sj input' : '#pakaisj').focus(); };
-  if (K.sj) $$('#sj input').forEach(i => i.oninput = () => K.sj[i.name] = i.value);
+  if (K.sj) pasangSj($('#sj'), (k, v) => K.sj[k] = v);
   $$('[data-m]', el).forEach(b => b.onclick = () => { K.metode = b.dataset.m; $$('[data-m]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#simpan').onclick = e => aksi(e.target, simpanNota, $('.salah', el));
   segarTotal();
 }
 /** Isian surat jalan mengikuti data pelanggan sampai diketik sendiri. */
 const sjKini = () => ({ penerima: K.pelanggan?.nama, alamat: K.pelanggan?.alamat, hp: K.pelanggan?.hp, ...K.sj });
-const isianSj = s => h`<label>Penerima<input name="penerima" required value="${s.penerima}"></label><label>Alamat kirim<input name="alamat" value="${s.alamat}"></label><label>Nomor HP penerima<input name="hp" inputmode="tel" value="${s.hp}"></label><div class="dua"><label>Sopir<input name="sopir" value="${s.sopir}"></label><label>Nomor kendaraan<input name="kendaraan" autocapitalize="characters" value="${s.kendaraan}"></label></div>`;
+const sopirSj = s => s.sopir_id > 0 && !S.sopir.some(x => x.id == s.sopir_id) ? [...S.sopir, { id: s.sopir_id, nama: s.sopir, kendaraan: '' }] : S.sopir;
+/** Memilih sopir mengisi kendaraannya, kecuali nomor lain sudah diketik sendiri. */
+function pasangSj(a, ubah = () => {}) {
+  const p = $('[name=sopir_id]', a), k = $('[name=kendaraan]', a), lihat = () => $('[data-lain]', a).hidden = p.value !== 'lain';
+  $$('input', a).forEach(i => i.addEventListener('input', () => ubah(i.name, i.value)));
+  p.onchange = () => {
+    ubah('sopir_id', p.value); lihat();
+    const punya = S.sopir.find(x => x.id == p.value)?.kendaraan || '';
+    if (!k.value.trim() || S.sopir.some(x => x.kendaraan && x.kendaraan === k.value)) { k.value = punya; ubah('kendaraan', punya); }
+    if (p.value === 'lain') $('[name=sopir]', a).focus();
+  };
+  lihat();
+}
+const isianSj = s => h`<label>Penerima<input name="penerima" required value="${s.penerima}"></label><label>Alamat kirim<input name="alamat" value="${s.alamat}"></label><label>Nomor HP penerima<input name="hp" inputmode="tel" value="${s.hp}"></label><div class="dua"><label>Sopir<select name="sopir_id"><option value="">Belum ditentukan</option>${sopirSj(s).map(x => h`<option value="${x.id}" ${x.id == s.sopir_id ? h`selected` : ''}>${x.nama}</option>`)}<option value="lain" ${s.sopir_id === 'lain' || (!s.sopir_id && s.sopir) ? h`selected` : ''}>Nama lain, ketik sendiri</option></select></label><label data-lain>Nama sopir<input name="sopir" value="${s.sopir_id > 0 ? '' : s.sopir}"></label><label>Nomor kendaraan<input name="kendaraan" autocapitalize="characters" value="${s.kendaraan}"></label></div>`;
 function segarTotal() {
   const { sub, total, bayar } = hitung(), l = $('#lompat');
   l.hidden = !K.item.length; l.style.display = K.item.length ? '' : 'none';
@@ -296,8 +310,8 @@ function cetak(isinya, kelas, kertas = '') {
   g.textContent = kertas; print();
 }
 const cetakSj = j => cetak(suratJalan(j), 'a5', '@page{size:210mm 148mm;margin:6mm 9mm}');
-const formSj = j => formDialog(j.surat_jalan ? 'Ubah surat jalan' : 'Buat surat jalan', h`<p>Untuk nota ${j.nomor}. Dicetak setengah A4, tanpa harga.</p>${isianSj(j.surat_jalan || { penerima: j.pelanggan, alamat: j.pelanggan_alamat, hp: j.pelanggan_hp })}`,
-  async f => { const r = await api('surat-jalan', { ...f, id: j.id }); lihatNota(r); cetakSj(r); }, 'Simpan dan cetak');
+const formSj = j => pasangSj(formDialog(j.surat_jalan ? 'Ubah surat jalan' : 'Buat surat jalan', h`<p>Untuk nota ${j.nomor}. Dicetak setengah A4, tanpa harga.</p>${isianSj(j.surat_jalan || { penerima: j.pelanggan, alamat: j.pelanggan_alamat, hp: j.pelanggan_hp })}`,
+  async f => { const r = await api('surat-jalan', { ...f, id: j.id }); lihatNota(r); cetakSj(r); }, 'Simpan dan cetak'));
 const nomorWa = s => (s || '').replace(/\D/g, '').replace(/^0/, '62');
 const wa = (hp, teks) => open(`https://wa.me/${nomorWa(hp)}?text=${encodeURIComponent(teks)}`, '_blank', 'noopener');
 /** Kirim lewat Fonnte: nomor dan isi pesan selalu terlihat dulu sebelum tombol Kirim ditekan. */
@@ -790,6 +804,37 @@ async function halLaporan() {
   isi(m, h`<div class="kepala"><h1>Laporan</h1><div class="pilih">${Object.keys(cepat).map(k => h`<button data-c="${k}">${k}</button>`)}</div>${rt}<a class="t" id="ekspor" style="text-decoration:none;color:inherit">Unduh Excel (CSV)</a></div><div id="isi"><p class="muat">Memuat…</p></div>`);
   pasang(m);
   $$('[data-c]', m).forEach(b => b.onclick = () => { const [a, z] = cepat[b.dataset.c]; R.lap = { dari: iso(a), sampai: iso(z) }; $$('[data-r]', m).forEach(i => i.value = R.lap[i.dataset.r]); aksi(b, muat); });
+  await muat();
+}
+
+/* ---------- pegawai ---------- */
+const JABATAN = ['Sopir', 'Kernet', 'Kasir', 'Gudang', 'Sales', 'Admin'];
+let sopirPilih = '';
+async function halPegawai() {
+  const m = utama(); let r;
+  const form = (p = { aktif: 1, jabatan: 'Sopir' }) => {
+    const d = formDialog(p.id ? 'Ubah pegawai' : 'Tambah pegawai', h`<label>Nama<input name="nama" required value="${p.nama}"></label><label>Jabatan<input name="jabatan" list="djab" required autocomplete="off" value="${p.jabatan}"></label><datalist id="djab">${[...new Set([...JABATAN, ...r.pegawai.map(x => x.jabatan)])].map(x => h`<option value="${x}">`)}</datalist><p class="kecil redup">Hanya jabatan Sopir yang muncul di pilihan surat jalan.</p>
+      <div class="dua"><label>Nomor HP<input name="hp" inputmode="tel" value="${p.hp}"></label><label>Nomor kendaraan<input name="kendaraan" autocapitalize="characters" placeholder="Khusus sopir" value="${p.kendaraan}"></label></div><label>Catatan<input name="catatan" value="${p.catatan}"></label><label class="cek"><input type="checkbox" name="aktif" value="1" ${p.aktif ? h`checked` : ''}>Masih bekerja</label>`,
+      async f => { await api('pegawai', { ...f, id: p.id }); d.close(); kabar('Pegawai disimpan.'); await segarkan(); await muat(); });
+  };
+  const ton = v => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 }).format(v), kunci = t => t.sopir_id ? 'p' + t.sopir_id : t.sopir ? 'n' + t.sopir.toLowerCase() : '-';
+  const g = () => {
+    const jml = {}; r.tugas.forEach(t => jml[kunci(t)] = (jml[kunci(t)] || 0) + 1);
+    isi($('#pegawai', m), r.pegawai.length ? h`<table><thead><tr><th>Nama</th><th>Jabatan</th><th class="sembunyi-hp">HP</th><th class="sembunyi-hp">Kendaraan</th><th class="k">Surat jalan</th></tr></thead><tbody>${r.pegawai.map(p => h`<tr class="klik" data-p="${p.id}"><td><button class="tautan tebal">${p.nama}</button>${p.catatan && h`<div class="kecil redup">${p.catatan}</div>`}</td><td>${p.jabatan} ${!p.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="sembunyi-hp">${p.hp}</td><td class="sembunyi-hp">${p.kendaraan}</td><td class="k">${jml['p' + p.id] ? n(jml['p' + p.id]) : h`<span class="redup">0</span>`}</td></tr>`)}</tbody></table>` : kosong('Belum ada pegawai. Tambahkan sopir dulu supaya bisa dipilih di surat jalan.'));
+    const nama = {}; r.tugas.forEach(t => nama[kunci(t)] = t.sopir || 'Belum ada sopir');
+    if (!nama[sopirPilih]) sopirPilih = '';
+    isi($('#saring', m), Object.keys(nama).length ? [['', 'Semua', r.tugas.length], ...Object.entries(nama).map(([k, v]) => [k, v, jml[k]])].map(([k, v, x]) => h`<button data-s="${k}" aria-pressed="${k === sopirPilih}">${v} ${n(x)}</button>`) : '');
+    const t = r.tugas.filter(x => !sopirPilih || kunci(x) === sopirPilih), buka = bisa('kasir') || bisa('nota');
+    isi($('#tugas', m), t.length ? h`<table><thead><tr><th>Tanggal</th><th>Sopir</th><th>Dikirim ke</th><th class="k">Zak</th><th class="k">Ton</th></tr></thead><tbody>${t.map(x => h`<tr ${buka ? h`class="klik"` : ''} data-n="${x.nota_id}"><td>${tgl(x.waktu)} <span class="redup">${jam(x.waktu)}</span><div class="kecil redup">${x.nomor}</div></td><td>${x.sopir || h`<span class="cap utang">Belum ada sopir</span>`}<div class="kecil redup">${x.kendaraan}</div></td><td>${x.penerima}<div class="kecil redup">${x.alamat}</div></td><td class="k">${n(x.zak)}</td><td class="k">${ton(x.ton)}</td></tr>`)}</tbody><tfoot><tr class="tebal"><td colspan="3">Jumlah</td><td class="k">${n(t.reduce((a, x) => a + x.zak, 0))}</td><td class="k">${ton(t.reduce((a, x) => a + x.ton, 0))}</td></tr></tfoot></table>` : kosong('Belum ada surat jalan pada tanggal ini.'));
+  };
+  const muat = async () => { r = await api('pegawai', undefined, R.pegawai); g(); };
+  const [rt, pasang] = rentang('pegawai', 29, muat);
+  isi(m, h`<div class="kepala"><h1>Pegawai</h1><button class="t utama" id="baru">Tambah pegawai</button></div><div class="tabel" id="pegawai"><p class="muat">Memuat…</p></div><div class="kepala" style="margin-top:22px"><h2 style="margin:0 auto 0 0">Penugasan sopir</h2>${rt}</div><div class="pilih" id="saring" style="margin-bottom:10px"></div><div class="tabel" id="tugas"></div>`);
+  pasang(m);
+  $('#baru', m).onclick = () => r && form();
+  $('#pegawai', m).onclick = e => { const b = e.target.closest('[data-p]'); if (b) form(r.pegawai.find(p => p.id == b.dataset.p)); };
+  $('#saring', m).onclick = e => { const b = e.target.closest('[data-s]'); if (b) { sopirPilih = b.dataset.s; g(); } };
+  $('#tugas', m).onclick = e => { const b = e.target.closest('.klik[data-n]'); if (b) aksi(null, async () => { lihatNota(await api('nota', undefined, { id: b.dataset.n })); $('#dialog').addEventListener('close', () => { if ($('#tugas')) aksi(null, muat); }, { once: true }); }); };
   await muat();
 }
 
