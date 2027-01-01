@@ -68,7 +68,7 @@ const kosong = s => h`<div class="kosong">${s}</div>`;
 const S = { saya: null, produk: [], pelanggan: [], pemasok: [], setelan: {}, putus: false };
 const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', klien: acak() });
 let K = notaBaru();
-const admin = () => S.saya?.peran === 'admin';
+const admin = () => S.saya?.peran === 'admin', bisa = k => !!S.saya?.menu?.includes(k);
 async function segarkan() { Object.assign(S, await api('awal')); document.title = 'Kasir ' + S.setelan.toko; }
 
 /* ---------- ikon & tema ---------- */
@@ -110,19 +110,19 @@ function gerbang(baru) {
 
 /* ---------- kerangka ---------- */
 const HAL = {
-  dashboard: ['Dashboard', halDashboard, 1],
-  kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname, 1], pelanggan: ['Pelanggan', () => halPihak('piutang')],
-  pembelian: ['Pembelian', halBeli, 1], pajak: ['Pajak masukan', halPajak, 1], pemasok: ['Pemasok', () => halPihak('hutang'), 1], biaya: ['Biaya', halBiaya, 1], laporan: ['Laporan', halLaporan, 1], pengaturan: ['Pengaturan', halAtur, 1],
+  dashboard: ['Dashboard', halDashboard],
+  kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname], pelanggan: ['Pelanggan', () => halPihak('piutang')],
+  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], biaya: ['Biaya', halBiaya], laporan: ['Laporan', halLaporan], pengaturan: ['Pengaturan', halAtur],
 };
 async function mulai() { await segarkan(); buka(); }
 function buka() {
   if (!S.saya) return;
   let k = location.hash.slice(2);
-  if (!HAL[k] || (HAL[k][2] && !admin())) k = admin() ? 'dashboard' : 'kasir';
+  if (!HAL[k] || !bisa(k)) k = Object.keys(HAL).find(bisa);
   const a = $('#app'); a.className = 'masuk';
   const nama = S.saya.nama;
-  isi(a, h`<div class="menu"><div class="merek">${logo}<div><b>${S.setelan.toko}</b><small>Toko pakan ternak</small></div></div><nav aria-label="Menu">${Object.entries(HAL).filter(x => !x[1][2] || admin()).map(([id, [nm]]) =>
-    h`<a href="#/${id}" ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span></a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Kasir'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
+  isi(a, h`<div class="menu"><div class="merek">${logo}<div><b>${S.setelan.toko}</b><small>Toko pakan ternak</small></div></div><nav aria-label="Menu">${Object.entries(HAL).filter(x => bisa(x[0])).map(([id, [nm]]) =>
+    h`<a href="#/${id}" ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span></a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Karyawan'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
   pasangTema(a);
   const kini = $('[aria-current]', a); kini.parentNode.scrollLeft = kini.offsetLeft - 40;
   $('#keluar', a).onclick = () => aksi(null, async () => { await api('keluar', {}); S.saya = null; K = notaBaru(); gerbang(false); });
@@ -223,7 +223,7 @@ function segarTotal() {
     const i = K.item[b.dataset.i], w = [];
     $('[data-j]', b).textContent = n(Math.round(i.qty * i.harga));
     if (!i.p.jasa && pakai[i.p.id] > i.p.stok + 1e-6) w.push(`Stok hanya ${stokTeks(i.p)}.`);
-    if (admin() && i.harga && i.p.modal && i.harga < i.p.modal * i.s.isi) w.push(`Di bawah modal ${rp(i.p.modal * i.s.isi)}.`);
+    if (i.harga && i.p.modal && i.harga < i.p.modal * i.s.isi) w.push(`Di bawah modal ${rp(i.p.modal * i.s.isi)}.`);
     $('[data-w]', b).textContent = w.join(' ');
   });
   $('#sub').textContent = rp(sub); $('#total').textContent = rp(total); $('#uang').placeholder = n(total);
@@ -501,7 +501,7 @@ function lihatBeli(j) {
   const d = dialog('Pembelian ' + j.nomor, h`<p>${tgl(j.waktu)} dari <b>${j.pemasok}</b>${j.faktur && `, faktur ${j.faktur}`}<br><span class="redup">${j.catatan}</span></p>${j.batal_alasan && h`<p class="merah">Dibatalkan: ${j.batal_alasan}</p>`}
     ${j.item.length ? h`<div class="tabel"><table><tbody>${j.item.map(i => h`<tr><td>${i.nama}<div class="kecil redup">${n(i.qty)} ${i.satuan} × ${n(i.harga)}</div></td><td class="k">${n(i.jumlah)}</td></tr>`)}</tbody></table></div>` : h`<p class="redup">Rincian barang tidak ada di data Accurate.</p>`}
     <div class="jumlah besar"><span>Total</span><span class="angka">${rp(j.total)}</span></div><div class="jumlah"><span>Belum dibayar</span><span>${rp(j.sisa)}</span></div>
-    <div class="aksi">${!j.batal && h`<button class="t bahaya" id="batal">Batalkan</button>`}<button class="t utama" data-tutup>Selesai</button></div>`);
+    <div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan</button>`}<button class="t utama" data-tutup>Selesai</button></div>`);
   if ($('#batal', d)) $('#batal', d).onclick = () => formBatal('hutang', j);
 }
 function formBeli() {
@@ -547,7 +547,7 @@ async function halBiaya() {
       <datalist id="djb">${[...new Set([...JENIS_BIAYA, ...r.kategori])].map(k => h`<option value="${k}">`)}</datalist>
       <label><span id="lp"></span><input name="penerima" list="dpn" autocomplete="off" value="${b.penerima}"></label><datalist id="dpn"></datalist>
       <div class="dua"><label>Jumlah<input name="jumlah" data-uang required value="${b.jumlah}"></label>${pilihMetode()}</div><label>Catatan<input name="catatan" value="${b.catatan}" placeholder="Misalnya gaji bulan Januari"></label>
-      ${b.id && h`<button type="button" class="tautan merah" id="hapus">Hapus biaya ini</button>`}`,
+      ${b.id && admin() && h`<button type="button" class="tautan merah" id="hapus">Hapus biaya ini</button>`}`,
     async f => { await api('biaya', { ...f, id: b.id, jumlah: uang(f.jumlah), klien_id: klien }); d.close(); kabar('Biaya disimpan.'); await muat(); });
     const f = $('form', d).elements;
     if (b.metode) f.metode.value = b.metode;
@@ -560,7 +560,7 @@ async function halBiaya() {
     // Nama yang pernah dibayar: isi jumlah terakhirnya, tetap bisa diubah.
     f.penerima.addEventListener('change', () => { const p = r.penerima.find(p => p.penerima === f.penerima.value && p.kategori.toLowerCase() === f.kategori.value.trim().toLowerCase()); if (p && !f.jumlah.value) f.jumlah.value = n(p.jumlah); });
     if (b.kategori === 'Gaji' && !b.id) f.penerima.focus();
-    if (b.id) $('#hapus', d).onclick = () => formDialog('Hapus biaya ini?', h`<p>${b.kategori} ${b.penerima} sebesar ${rp(b.jumlah)}, ${tgl(b.waktu)}.</p>`, async () => { await api('hapus-biaya', { id: b.id }); d.close(); kabar('Biaya dihapus.'); await muat(); }, 'Hapus');
+    if ($('#hapus', d)) $('#hapus', d).onclick = () => formDialog('Hapus biaya ini?', h`<p>${b.kategori} ${b.penerima} sebesar ${rp(b.jumlah)}, ${tgl(b.waktu)}.</p>`, async () => { await api('hapus-biaya', { id: b.id }); d.close(); kabar('Biaya dihapus.'); await muat(); }, 'Hapus');
   };
   $('#baru', m).onclick = () => r && form();
   $('#gaji', m).onclick = () => r && form({ kategori: 'Gaji' });
@@ -590,7 +590,7 @@ function rincianLaba(r) {
   return h`<section class="kotak"><h2>Hitungan laba kotor</h2>${!k.ada ? h`<p class="redup">${k.teks}.</p>` : h`
     ${k.sementara && h`<p class="awas">Angka ini sementara. ${b.stok_awal === null ? 'Nilai stok awal belum diisi, jadi dihitung nol dan laba terlihat terlalu besar. ' : ''}${b.stok_akhir_diisi ? '' : 'Stok akhir masih memakai catatan Accurate.'}</p>`}
     ${k.lama && h`<p class="kecil redup">Seluruh data Accurate, ${tgl(b.dari)} sampai ${tgl(b.sampai)}</p>${brs('Penjualan', b.omzet)}${brs('Stok awal', b.stok_awal === null ? 'belum diisi' : b.stok_awal)}${brs('Ditambah pembelian', b.beli)}${brs('Dikurangi stok akhir', b.stok_akhir)}${brs('Modal barang yang terjual', b.modal)}${brs('Margin', persen(b.margin))}
-      <p style="margin:10px 0"><button class="t sm" id="stoklama">Ubah nilai stok</button></p><p class="kecil redup">Pada tanggal yang dipilih</p>${brs(`Laba data Accurate, ${persen(b.margin)} dari ${rp(r.omzet_lama)}`, r.laba_lama)}`}
+      ${admin() && h`<p style="margin:10px 0"><button class="t sm" id="stoklama">Ubah nilai stok</button></p>`}<p class="kecil redup">Pada tanggal yang dipilih</p>${brs(`Laba data Accurate, ${persen(b.margin)} dari ${rp(r.omzet_lama)}`, r.laba_lama)}`}
     ${k.baru && h`${brs('Penjualan di aplikasi ini', r.laba_dasar)}${brs('Modal barang yang terjual', r.laba_dasar - r.laba_baru)}`}
     ${brs('Laba kotor', r.laba, 'tebal')}${k.lama && brs('Tanpa menghitung stok', r.laba_tanpa_stok)}
     ${k.tanpaModal && h`<p class="kecil redup">Penjualan barang yang modalnya belum diisi tidak ikut dihitung.</p>`}`}</section>`;
@@ -630,7 +630,7 @@ async function halDashboard() {
     const banding = (x, y) => y > 0 ? `${x >= y ? '▲' : '▼'} ${n(Math.round(Math.abs(x - y) / y * 1000) / 10)}% dari ${hari === 1 ? 'hari' : hari + ' hari'} sebelumnya` : 'Belum ada pembanding';
     const mini = k => { const x = gr.deret.slice(-30), mx = Math.max(1, ...x.map(y => y[k])); return h`<div class="mini" aria-hidden="true">${x.map(y => h`<i style="height:${y[k] / mx * 100}%"></i>`)}</div>`; };
     const fisik = S.produk.filter(p => !p.jasa), habis = fisik.filter(p => p.stok <= 0), tipis = fisik.filter(p => p.stok > 0 && p.stok <= p.stok_min), aman = fisik.filter(p => p.stok > 0 && p.stok > p.stok_min);
-    const ikonKartu = (ke, ik, w, l, v, s) => h`<a href="#/${ke}"><i style="background:${w}">${ikon(ik)}</i><span><small>${l}</small><b>${v}</b><small>${s}</small></span></a>`, berutang = k => S[k].filter(x => x.utang > 0).length;
+    const ikonKartu = (ke, ik, w, l, v, s) => h`<a ${bisa(ke) ? h`href="#/${ke}"` : ''}><i style="background:${w}">${ikon(ik)}</i><span><small>${l}</small><b>${v}</b><small>${s}</small></span></a>`, berutang = k => S[k].filter(x => x.utang > 0).length;
     isi($('#isi', m), h`<div class="atas2"><section class="kotak"><h2>Ringkasan penjualan</h2><div class="pokok"><div><span class="redup">Omzet</span><b>${rp(r.omzet)}</b></div><div><span class="redup">Laba kotor${kl.sementara && ' (sementara)'}</span><b class="${r.laba < 0 ? 'merah' : ''}">${ada ? rp(r.laba) : 'Belum ada'}</b></div></div>${gr.html}
         <div class="tiga"><div><span class="redup kecil">Rata-rata per nota</span><b>${rp(r.nota ? r.omzet / r.nota : 0)}</b></div><div><span class="redup kecil">Pembelian</span><b>${rp(r.pembelian)}</b></div><div><span class="redup kecil">Belum lunas</span><b>${rp(r.belum_lunas)}</b></div></div></section>
       <section class="kotak"><h2>Omzet menurut pelanggan</h2>${donat(r)}</section></div>
@@ -721,7 +721,7 @@ async function lihatPajak(f, lalu, cocok) {
   const d = formDialog((cocok ? 'Cocokkan faktur ' : 'Faktur ') + noFaktur(f.nomor), h`<p><b>${f.penjual}</b>${cocok ? h`<br><span class="redup">${tgl(f.tanggal + ' 00:00')}${f.referensi && `, ${f.referensi}`}</span>` : f.npwp && h`<br><span class="redup">NPWP ${f.npwp}</span>`}</p>${cocok && brs('Nilai faktur', h`<b>${rp(target)}</b>`)}<div ${cocok ? h`hidden` : ''}>${brs('Tanggal', tgl(f.tanggal + ' 00:00'))}${brs('Masa pajak', masa(f.masa))}${brs('Dikreditkan', masa(f.masa_kredit))}${brs('Status Coretax', f.status || 'tidak ada')}${f.referensi && brs('Referensi', f.referensi)}${f.dobel && h`<p class="awas">Ada faktur lain dengan referensi dan nilai yang sama.${f.dobel.selesai && h` Sudah ditandai selesai oleh ${f.dobel.selesai.oleh}, ${tgl(f.dobel.selesai.waktu)}. <button type="button" class="tautan" id="bukacatatan">Tampilkan lagi di dashboard</button>`}</p>`}${brs('Harga jual / DPP', rp(f.harga))}${f.dpp !== f.harga && brs('DPP nilai lain', rp(f.dpp))}${brs(f.bebas ? 'PPN dibebaskan, tidak dibayar' : 'PPN', rp(f.ppn))}${f.ppnbm > 0 && brs('PPnBM', rp(f.ppnbm))}</div>
     ${f.batal ? h`<p class="awas">Faktur ini batal atau sudah diganti, jadi tidak dihitung.</p>` : h`<h2 style="margin-top:14px">Pembelian yang sesuai</h2><p class="kecil redup">Centang pembelian yang termasuk faktur ini. Boleh lebih dari satu. Yang ditampilkan ${hr ? `pembelian ${tgl(awalCari + ' 00:00')} sampai ${tgl(f.tanggal + ' 00:00')} (${n(hr)} hari sebelum faktur)` : `hanya pembelian di tanggal faktur`}. Batas harinya diatur di Pengaturan.</p>${!calon.length && h`<p class="awas">Tidak ada pembelian yang belum dicocokkan pada rentang itu.</p>`}${saran.length > 0 && h`<p class="awas">Jumlahnya pas dengan ${n(saran.length)} pembelian: ${saran.map(s => s.nomor).join(', ')}. <button type="button" class="tautan" id="pakaisaran">Pilih ini</button></p>`}<div class="tabel gulung" style="max-height:240px"><table><tbody>${calon.map(c => h`<tr><td><label class="cek" style="margin:0"><input type="checkbox" data-b="${c.id}" data-nilai="${c.total}" ${c.dipilih ? h`checked` : ''}><span>${c.nomor}<br><span class="kecil redup">${tgl(c.tanggal + ' 00:00')}, ${c.pemasok}</span></span></label></td><td class="k">${n(c.total)}</td></tr>`)}</tbody></table></div><div class="jumlah tebal"><span>Dipilih</span><span class="angka" id="jpilih"></span></div>`}<button type="button" class="tautan merah" id="hpj">Hapus faktur ini</button>`,
     async () => { if (!f.batal) await api('pasang-pajak', { id: f.id, pembelian: $$('[data-b]:checked', d).map(c => +c.dataset.b) }); d.close(); await lalu(); }, f.batal ? 'Tutup' : 'Simpan');
-  if (cocok) $('#hpj', d).hidden = true;
+  if (cocok || !admin()) $('#hpj', d).hidden = true;
   if ($('#bukacatatan', d)) $('#bukacatatan', d).onclick = e => aksi(e.target, async () => { await api('catatan', { kunci: f.dobel.kunci, buka: 1 }); d.close(); kabar('Catatan tampil lagi di dashboard.'); await lalu(); }, $('.salah', d));
   const hitungPilih = () => { const x = $$('[data-b]:checked', d).reduce((a, c) => a + +c.dataset.nilai, 0), s = target - x; if ($('#jpilih', d)) isi($('#jpilih', d), h`${n(x)} dari ${n(target)}${x > 0 && h` <span class="cap ${Math.abs(s) <= 1000 ? 'ok' : 'utang'}">${Math.abs(s) <= 1000 ? 'Pas' : `Selisih ${n(s)}`}</span>`}`); };
   if (saran.length) $('#pakaisaran', d).onclick = () => { $$('[data-b]', d).forEach(c => c.checked = saran.some(s => s.id == c.dataset.b)); hitungPilih(); };
@@ -755,6 +755,7 @@ async function halLaporan() {
 }
 
 /* ---------- pengaturan ---------- */
+const BAWAAN = ['kasir', 'nota', 'barang', 'pelanggan'];
 async function gambarFonnte(a, info) {
   const f = await api('fonnte'), s = S.setelan, WARNA = { terkirim: 'ok', gagal: 'batal' };
   isi(a, h`<h2>WhatsApp lewat Fonnte</h2><div class="salah" role="alert"></div>
@@ -776,13 +777,14 @@ async function halAtur() {
   isi(m, h`<div class="kepala"><h1>Pengaturan</h1></div><div class="kolom2">
     <form class="kotak" id="toko"><h2>Toko dan struk</h2><div class="salah" role="alert"></div><label>Nama toko<input name="toko" required value="${s.toko}"></label><label>Alamat<input name="alamat" value="${s.alamat}"></label><label>Nomor HP<input name="hp" value="${s.hp}"></label><label>Kalimat penutup struk<input name="kaki" value="${s.kaki}"></label>
       <label>Lebar kertas struk<select name="kertas"><option value="80">80 mm</option><option value="58" ${s.kertas === '58' ? h`selected` : ''}>58 mm</option></select></label><label>Pencocokan pajak: cari pembelian berapa hari sebelum tanggal faktur<input name="pajak_hari" type="number" inputmode="numeric" min="0" max="365" step="1" required value="${s.pajak_hari}"><span class="kecil redup">Pembelian di hari yang sama ikut dicari. Isi 0 untuk hari yang sama saja. Pasangan yang sudah disimpan tidak berubah.</span></label><label class="cek"><input type="checkbox" name="stok_minus" value="1" ${s.stok_minus === '1' ? h`checked` : ''}>Boleh menjual walau stok di catatan kurang</label><button class="t utama">Simpan</button></form>
-    <section class="kotak"><h2>Pengguna</h2><div class="tabel" style="margin-bottom:1rem"><table><tbody>${orang.map(o => h`<tr><td><b>${o.nama}</b><div class="kecil redup">${o.username}</div></td><td>${o.peran === 'admin' ? 'Admin' : 'Kasir'} ${!o.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="k"><button class="tautan" data-o="${o.id}">Ubah</button></td></tr>`)}</tbody></table></div><button class="t" id="orang">Tambah pengguna</button><p class="kecil redup" style="margin-top:.7rem">Kasir hanya melihat kasir, nota, stok, dan pelanggan. Modal, pemasok, biaya, gaji, dan laporan hanya untuk admin.</p></section>
+    <section class="kotak"><h2>Pengguna</h2><div class="tabel" style="margin-bottom:1rem"><table><tbody>${orang.map(o => h`<tr><td><b>${o.nama}</b><div class="kecil redup">${o.username}</div></td><td>${o.peran === 'admin' ? 'Admin' : 'Karyawan'}<div class="kecil redup">${o.peran === 'admin' ? 'Semua menu' : o.menu.map(k => HAL[k][0]).join(', ')}</div>${!o.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="k"><button class="tautan" data-o="${o.id}">Ubah</button></td></tr>`)}</tbody></table></div><button class="t" id="orang">Tambah pengguna</button><p class="kecil redup" style="margin-top:.7rem">Admin membuka semua menu. Karyawan hanya membuka menu yang dicentang. Membatalkan nota, menghapus data, mengubah barang dan stok, serta Pengaturan tetap hanya untuk admin.</p></section>
     <section class="kotak" id="fonnte"></section>
     <section class="kotak"><h2>Impor dari Accurate</h2><p>Pilih sekaligus: Daftar Barang, Daftar Pelanggan, Daftar Pemasok, Rincian Penjualan per Pelanggan, dan Rincian Pembelian per Pemasok (.xlsx).</p><p class="kecil redup">Bisa diulang dengan ekspor terbaru selama belum ada transaksi di aplikasi ini. Data impor sebelumnya akan diganti.</p><div class="salah" role="alert"></div><label>Berkas<input type="file" id="berkas" multiple accept=".xlsx"></label><button class="t" id="periksa">Periksa berkas</button><div id="hasil"></div></section>
     <section class="kotak"><h2>Cadangan data</h2><p>Unduh seluruh data toko secara rutin, lalu simpan di tempat lain.</p><a class="t" style="display:inline-block;text-decoration:none;color:inherit" href="api.php?r=cadangan">Unduh cadangan</a></section></div>`);
   aksi(null, () => gambarFonnte($('#fonnte', m)));
   $('#toko', m).onsubmit = e => { e.preventDefault(); const f = e.target; aksi($('.utama', f), async () => { await api('setelan', { stok_minus: '0', ...Object.fromEntries(new FormData(f)) }); await segarkan(); buka(); kabar('Pengaturan disimpan.'); }, $('.salah', f)); };
-  const fo = (o = { aktif: 1, peran: 'kasir' }) => { const d = formDialog(o.id ? 'Ubah pengguna' : 'Tambah pengguna', h`<label>Nama<input name="nama" required value="${o.nama}"></label><label>Nama pengguna<input name="username" required autocapitalize="none" value="${o.username}"></label><label>${o.id ? 'Kata sandi baru (kosongkan jika tetap)' : 'Kata sandi, minimal 8 huruf atau angka'}<input name="sandi" type="password" autocomplete="new-password" minlength="8" ${o.id ? '' : h`required`}></label><label>Peran<select name="peran"><option value="kasir">Kasir</option><option value="admin" ${o.peran === 'admin' ? h`selected` : ''}>Admin</option></select></label><label class="cek"><input type="checkbox" name="aktif" value="1" ${o.aktif ? h`checked` : ''}>Aktif</label>`, async f => { await api('pengguna', { ...f, id: o.id }); d.close(); await segarkan(); buka(); }); };
+  const fo = (o = { aktif: 1, peran: 'kasir' }) => { const d = formDialog(o.id ? 'Ubah pengguna' : 'Tambah pengguna', h`<label>Nama<input name="nama" required value="${o.nama}"></label><label>Nama pengguna<input name="username" required autocapitalize="none" value="${o.username}"></label><label>${o.id ? 'Kata sandi baru (kosongkan jika tetap)' : 'Kata sandi, minimal 8 huruf atau angka'}<input name="sandi" type="password" autocomplete="new-password" minlength="8" ${o.id ? '' : h`required`}></label><label>Peran<select name="peran"><option value="kasir">Karyawan, menu dipilih</option><option value="admin" ${o.peran === 'admin' ? h`selected` : ''}>Admin, semua menu</option></select></label><fieldset id="hak"><legend>Menu yang boleh dibuka</legend><div class="centang">${Object.keys(HAL).filter(k => k !== 'pengaturan').map(k => h`<label class="cek"><input type="checkbox" data-m="${k}" ${(o.peran === 'admin' || !o.menu ? BAWAAN : o.menu).includes(k) ? h`checked` : ''}>${HAL[k][0]}</label>`)}</div><p class="kecil redup">Dashboard dan Laporan menampilkan laba. Dashboard, Laporan, Pembelian, dan Stock opname menampilkan harga modal. Biaya dan Laporan menampilkan pengeluaran gaji.</p></fieldset><label class="cek"><input type="checkbox" name="aktif" value="1" ${o.aktif ? h`checked` : ''}>Aktif</label>`, async f => { await api('pengguna', { ...f, id: o.id, menu: $$('[data-m]:checked', d).map(c => c.dataset.m) }); d.close(); await segarkan(); buka(); });
+    const p = $('[name=peran]', d), lihat = () => $('#hak', d).hidden = p.value === 'admin'; p.onchange = lihat; lihat(); };
   $('#orang', m).onclick = () => fo();
   $$('[data-o]', m).forEach(b => b.onclick = () => fo(orang.find(o => o.id == b.dataset.o)));
   const salah = $('#berkas', m).closest('section').querySelector('.salah');

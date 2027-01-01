@@ -348,10 +348,9 @@ function daftar_pihak(string $arah): array
         LEFT JOIN $dok d ON d.{$pihak}_id=g.id AND d.batal=0 WHERE g.aktif=1 GROUP BY g.id ORDER BY g.nama");
 }
 
-function simpan_pihak(array $d, bool $admin): int
+function simpan_pihak(array $d): int
 {
     [$arah, , $pihak] = buku($d);
-    if ($arah === 'hutang' && !$admin) throw new Galat('Hanya admin yang bisa mengubah pemasok.');
     $nama = teks($d, 'nama');
     if ($nama === '') throw new Galat("Nama $pihak wajib diisi.");
     $id = (int) ($d['id'] ?? 0);
@@ -384,11 +383,10 @@ function detail_pihak(array $d): array
 }
 
 /** Tanpa dok_id: cicilan menutup nota paling lama lebih dulu. */
-function bayar_utang(array $d, int $user, bool $admin): void
+function bayar_utang(array $d, int $user): void
 {
-    transaksi(function () use ($d, $user, $admin) {
+    transaksi(function () use ($d, $user) {
         [$arah, $dok, $pihak] = buku($d);
-        if ($arah === 'hutang' && !$admin) throw new Galat('Hanya admin yang bisa membayar pemasok.');
         $klien = kunci_klien($d);
         if ($klien && nilai('SELECT 1 FROM bayar WHERE klien_id=?', [$klien])) return;
         $id = (int) ($d['pihak_id'] ?? 0);

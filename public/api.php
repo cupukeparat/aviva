@@ -7,6 +7,7 @@ require __DIR__ . '/../src/toko.php';
 require __DIR__ . '/../src/impor.php';
 require __DIR__ . '/../src/coretax.php';
 require __DIR__ . '/../src/fonnte.php';
+require __DIR__ . '/../src/hak.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -62,8 +63,10 @@ function simpan_pengguna(array $d, int $saya): int
     if ((!$id || $sandi !== '') && mb_strlen($sandi) < 8) throw new Galat('Kata sandi minimal 8 huruf atau angka.');
     if (nilai('SELECT 1 FROM pengguna WHERE username=? AND id<>?', [$u, $id])) throw new Galat('Nama pengguna sudah dipakai.');
     if ($id && $id === $saya && ($peran !== 'admin' || !$aktif)) throw new Galat('Anda tidak bisa menonaktifkan akun admin Anda sendiri.');
-    if (!$id) return sisip('INSERT INTO pengguna(nama,username,sandi,peran) VALUES(?,?,?,?)', [$nama, $u, password_hash($sandi, PASSWORD_DEFAULT), $peran]);
-    q('UPDATE pengguna SET nama=?,username=?,peran=?,aktif=? WHERE id=?', [$nama, $u, $peran, $aktif, $id]);
+    // Tanpa kiriman menu (halaman lama yang belum dimuat ulang), pilihan yang sudah ada dipertahankan.
+    $menu = $peran === 'admin' ? null : (array_key_exists('menu', $d) ? susun_menu($d['menu']) : ($id ? nilai('SELECT menu FROM pengguna WHERE id=?', [$id]) : null));
+    if (!$id) return sisip('INSERT INTO pengguna(nama,username,sandi,peran,menu) VALUES(?,?,?,?,?)', [$nama, $u, password_hash($sandi, PASSWORD_DEFAULT), $peran, $menu]);
+    q('UPDATE pengguna SET nama=?,username=?,peran=?,aktif=?,menu=? WHERE id=?', [$nama, $u, $peran, $aktif, $menu, $id]);
     if ($sandi !== '') {
         $hash = password_hash($sandi, PASSWORD_DEFAULT);
         q('UPDATE pengguna SET sandi=? WHERE id=?', [$hash, $id]);
@@ -141,12 +144,17 @@ try {
     if (!$saya) kirim(['galat' => 'Silakan masuk.', 'baru' => $baru], 401);
     $uid = $saya['id'];
     $admin = $saya['peran'] === 'admin';
+    $menu = menu_pengguna($saya);
+    $punya = fn(string ...$m) => (bool) array_intersect($m, $menu);
+    $modal = $punya('dashboard', 'opname', 'pembelian', 'laporan'); // menu-menu ini memang menampilkan harga modal
     $id = (int) ($_GET['id'] ?? 0);
 
-    $umum = [
-        'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran']],
-            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 'produk' => daftar_produk($admin), 'pelanggan' => daftar_pihak('piutang')]
-            + ($admin ? ['pemasok' => daftar_pihak('hutang')] : []),
+    $alamat = [
+        'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran'], 'menu' => $menu],
+            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 
+            'produk' => $punya('dashboard', 'kasir', 'barang', 'opname', 'pembelian', 'laporan') ? daftar_produk($modal) : [],
+            'pelanggan' => $punya('dashboard', 'kasir', 'pelanggan') ? daftar_pihak('piutang') : [],
+            'pemasok' => $punya('dashboard', 'pembelian', 'pemasok') ? daftar_pihak('hutang') : []],
         'GET nota' => fn() => nota($id, $admin),
         'GET daftar-nota' => function () {
             $cari = '%' . addcslashes(teks($_GET, 'cari', 60), '%_\\') . '%';
@@ -154,15 +162,13 @@ try {
                 LEFT JOIN pelanggan g ON g.id=j.pelanggan_id WHERE j.jenis='jual' AND j.waktu BETWEEN ? AND ?
                 AND (j.nomor LIKE ? ESCAPE '\\' OR COALESCE(g.nama,'') LIKE ? ESCAPE '\\') ORDER BY j.waktu DESC,j.id DESC LIMIT 300", [...rentang($_GET), $cari, $cari]);
         },
-        'GET pihak' => fn() => ($_GET['arah'] ?? '') === 'piutang' || $admin ? detail_pihak($_GET) : throw new Galat('Hanya admin yang bisa membuka pemasok.'),
+        'GET pihak' => fn() => detail_pihak($_GET),
         'GET harga-terakhir' => fn() => harga_terakhir($id),
         'GET pesan-wa' => fn() => pesan_wa($_GET, $admin),
         'POST kirim-wa' => fn() => kirim_wa($d, $uid, $admin),
         'POST jual' => fn() => nota(buat_penjualan($d, $uid), $admin),
-        'POST pihak' => fn() => ['id' => simpan_pihak($d, $admin)],
-        'POST bayar' => fn() => bayar_utang($d, $uid, $admin),
-    ];
-    $khusus = [
+        'POST pihak' => fn() => ['id' => simpan_pihak($d)],
+        'POST bayar' => fn() => bayar_utang($d, $uid),
         'GET fonnte' => fn() => keadaan_fonnte(),
         'POST fonnte' => fn() => simpan_fonnte($d),
         'POST cek-fonnte' => fn() => cek_fonnte(token_fonnte()),
@@ -171,7 +177,7 @@ try {
         'GET laporan' => fn() => laporan($_GET),
         'GET ekspor' => fn() => ekspor($_GET),
         'GET cadangan' => fn() => cadangan(),
-        'GET pengguna' => fn() => semua('SELECT id,nama,username,peran,aktif FROM pengguna ORDER BY nama'),
+        'GET pengguna' => fn() => array_map(fn($p) => ['menu' => menu_pengguna($p)] + $p, semua('SELECT id,nama,username,peran,aktif,menu FROM pengguna ORDER BY nama')),
         'GET daftar-beli' => fn() => semua("SELECT b.id,b.nomor,b.faktur,b.waktu,b.total,b.sisa,b.batal,b.impor,g.nama AS pemasok FROM pembelian b
             JOIN pemasok g ON g.id=b.pemasok_id WHERE b.jenis='beli' AND b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC LIMIT 300", rentang($_GET)),
         'GET biaya' => fn() => daftar_biaya($_GET),
@@ -208,8 +214,9 @@ try {
         'POST impor' => fn() => impor_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan']), $uid),
     ];
     $k = ($post ? 'POST ' : 'GET ') . $r;
-    if (isset($khusus[$k]) && !$admin) kirim(['galat' => 'Hanya admin yang bisa membuka bagian ini.'], 403);
-    $f = $umum[$k] ?? $khusus[$k] ?? kirim(['galat' => 'Alamat tidak ditemukan.'], 404);
+    $f = $alamat[$k] ?? kirim(['galat' => 'Alamat tidak ditemukan.'], 404);
+    $arah = ($post ? $d : $_GET)['arah'] ?? '';
+    if (!boleh($k, $menu, is_string($arah) ? $arah : '')) kirim(['galat' => 'Akun Anda tidak punya akses ke bagian ini. Minta admin membukanya.'], 403);
     kirim($f() ?? ['ok' => true]);
 } catch (Galat $e) {
     kirim(['galat' => $e->getMessage()], 422);

@@ -182,4 +182,7 @@ CREATE TABLE pesan_wa(
   id INTEGER PRIMARY KEY, waktu TEXT NOT NULL, jenis TEXT NOT NULL, pelanggan_id INTEGER, dok_id INTEGER NOT NULL DEFAULT 0,
   nomor TEXT NOT NULL, status TEXT NOT NULL, keterangan TEXT NOT NULL DEFAULT '', pengguna_id INTEGER);
 CREATE INDEX i_pesan_plg ON pesan_wa(pelanggan_id,jenis);
+SQL, <<<'SQL'
+-- NULL: menu bawaan karyawan
+ALTER TABLE pengguna ADD COLUMN menu TEXT;
 SQL];

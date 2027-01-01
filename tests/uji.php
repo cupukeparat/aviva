@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Jakarta');
 $tmp = sys_get_temp_dir() . '/aviva-uji-' . getmypid();
 mkdir($tmp);
 putenv("AVIVA_DATA=$tmp");
-foreach (['db', 'toko', 'impor', 'coretax', 'fonnte'] as $f) require __DIR__ . "/../src/$f.php";
+foreach (['db', 'toko', 'impor', 'coretax', 'fonnte', 'hak'] as $f) require __DIR__ . "/../src/$f.php";
 register_shutdown_function(function () use ($tmp) { array_map('unlink', glob("$tmp/*")); rmdir($tmp); });
 $ok = $gagal = 0;
 function sama(mixed $a, mixed $b, string $ket): void
@@ -93,16 +93,15 @@ sama($utang(), 650000, 'sisa nota menjadi utang');
 sama(harga_terakhir($budi)[0]['harga'], 395000, 'harga terakhir pelanggan');
 
 /* ---- pembayaran ---- */
-tolak(fn() => bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 650001], $u, false), 'melebihi', 'bayar berlebih');
-bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 100000], $u, false);
+tolak(fn() => bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 650001], $u), 'melebihi', 'bayar berlebih');
+bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 100000], $u);
 sama(nilai("SELECT sisa FROM penjualan WHERE nomor='SI.0'") . '/' . nilai("SELECT sisa FROM penjualan WHERE nomor='SI.1'"), '0/250000', 'cicilan menutup nota terlama dulu');
-bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 50000, 'dok_id' => $hutang], $u, false);
+bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 50000, 'dok_id' => $hutang], $u);
 sama([nota($hutang, true)['sisa'], $utang()], [250000, 500000], 'cicilan ke nota tertentu');
 tolak(fn() => batalkan(['arah' => 'piutang', 'id' => $hutang, 'alasan' => 'x'], $u), 'cicilan', 'batal nota bercicilan');
 hapus_bayar((int) nilai('SELECT MAX(id) FROM bayar'));
 batalkan(['arah' => 'piutang', 'id' => $hutang, 'alasan' => 'salah'], $u);
 sama([$utang(), $stok()], [250000, 897.5], 'batal mengembalikan stok dan utang');
-tolak(fn() => bayar_utang(['arah' => 'hutang', 'pihak_id' => 1, 'jumlah' => 1], $u, false), 'admin', 'kasir membayar pemasok');
 
 /* ---- pembelian ---- */
 $pms = nilai('SELECT id FROM pemasok');
@@ -281,6 +280,21 @@ simpan_pengingat(['tempo_hari' => '3', 'pesan_tagih' => '{nama}: {tagihan}']);
 sama(array_column(jatuh_tempo(), 'isi', 'id')[901], 'Bu Contoh: Rp 170.000', 'batas hari dan kalimat bisa diubah');
 simpan_fonnte(['hapus' => 1]);
 sama(token_fonnte(), '', 'token dihapus');
+
+/* ---- hak akses menu ---- */
+$kr = fn(?string $m) => menu_pengguna(['peran' => 'kasir', 'menu' => $m]);
+sama($kr(null), ['kasir', 'nota', 'barang', 'pelanggan'], 'karyawan lama tetap memakai menu bawaan');
+sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [12, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
+sama(susun_menu(['laporan', 'kasir', 'pengaturan', 'kasir']), 'kasir,laporan', 'menu disusun dari daftar resmi');
+foreach ([[], ['pengaturan'], null, 'x'] as $m) tolak(fn() => susun_menu($m), 'paling sedikit', 'tanpa menu');
+preg_match('/\$alamat = \[(.*?)\n    \];/s', file_get_contents(__DIR__ . '/../public/api.php'), $ap);
+preg_match_all("/^        '((?:GET|POST) [a-z-]+)' =>/m", $ap[1], $al);
+sama(array_values(array_diff(array_keys(HAK), $al[1])), [], 'semua alamat di HAK ada di api.php');
+$hanya_admin = array_values(array_filter($al[1], fn($x) => !boleh($x, MENU, 'piutang') && !boleh($x, MENU, 'hutang')));
+sort($hanya_admin);
+sama($hanya_admin, ['GET cadangan', 'GET fonnte', 'GET jatuh-tempo', 'GET mutasi', 'GET pengguna', 'POST batal', 'POST cek-fonnte', 'POST fonnte', 'POST hapus-bayar', 'POST hapus-biaya', 'POST hapus-pajak', 'POST hapus-pihak', 'POST hapus-produk', 'POST impor', 'POST pengguna', 'POST pengingat', 'POST produk', 'POST setelan', 'POST stok', 'POST stok-lama'], 'alamat khusus admin');
+sama(count(array_filter($al[1], fn($x) => !boleh($x, menu_pengguna(['peran' => 'admin', 'menu' => null])))), 0, 'admin membuka semua alamat');
+sama([boleh('POST bayar', ['pelanggan'], 'piutang'), boleh('POST bayar', ['pelanggan'], 'hutang'), boleh('GET pihak', ['pemasok'], 'piutang'), boleh('GET pihak', ['pelanggan', 'pemasok'], ''), boleh('GET laporan', MENU_BAWAAN), boleh('GET biaya', ['laporan'])], [true, false, false, false, false, false], 'batas antar menu');
 
 echo "$ok lolos, $gagal gagal\n";
 exit($gagal ? 1 : 0);
