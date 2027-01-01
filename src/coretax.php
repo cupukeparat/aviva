@@ -195,7 +195,8 @@ function nama_mirip(string $a, string $b): bool
 
 /**
  * Pasangkan faktur dengan satu pembelian: pemasok sama, dan nomor fakturnya sama dengan referensi, atau
- * selisih nilai paling banyak Rp 1.000 dengan jarak paling jauh 10 hari. Tanggal terdekat didahulukan.
+ * selisih nilai paling banyak Rp 1.000. Hanya pembelian bertanggal sama dengan faktur sampai n hari sebelumnya
+ * (setelan pajak_hari) yang dipakai. Tanggal terdekat didahulukan. Pasangan yang sudah tersimpan tidak dilepas.
  * Faktur gabungan beberapa pembelian dipasangkan oleh pengguna.
  */
 function cocokkan_pajak(): int
@@ -204,13 +205,15 @@ function cocokkan_pajak(): int
     $beli = semua("SELECT b.id,b.total,b.faktur,substr(b.waktu,1,10) AS tgl,b.pemasok_id,g.nama FROM pembelian b JOIN pemasok g ON g.id=b.pemasok_id
         WHERE b.batal=0 AND b.jenis='beli' AND b.id NOT IN (SELECT pembelian_id FROM pajak_beli)");
     $pemasok = pemasok_penjual();
+    $batas = (int) setelan()['pajak_hari'];
     $calon = [];
     foreach (semua('SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN (SELECT pajak_id FROM pajak_beli)') as $f) foreach ($beli as $b) {
         if (($pemasok[$f['npwp'] . '|' . $f['penjual']] ?? 0) !== $b['pemasok_id']) continue;
         $a = preg_replace('/\D/', '', $b['faktur']);
-        $hari = abs(strtotime($b['tgl']) - strtotime($f['tanggal'])) / 86400;
+        $hari = (int) round((strtotime($f['tanggal']) - strtotime($b['tgl'])) / 86400);
+        if ($hari < 0 || $hari > $batas) continue;
         if (strlen($a) >= 6 && $a === preg_replace('/\D/', '', $f['referensi'])) $calon[] = [-1, $f['id'], $b['id']];
-        elseif ($hari <= 10 && min(array_map(fn($n) => abs($b['total'] - $n), nilai_faktur($f))) <= 1000) $calon[] = [$hari, $f['id'], $b['id']];
+        elseif (min(array_map(fn($n) => abs($b['total'] - $n), nilai_faktur($f))) <= 1000) $calon[] = [$hari, $f['id'], $b['id']];
     }
     sort($calon);
     $pf = $pb = [];
@@ -220,6 +223,17 @@ function cocokkan_pajak(): int
         q('INSERT INTO pajak_beli VALUES(?,?)', [$b, $f]);
     }
     return count($pf);
+}
+
+function hari_pajak_sah(mixed $n): int
+{
+    if (!preg_match('/^\d{1,3}$/', trim((string) $n)) || (int) $n > 365) throw new Galat('Batas hari pencocokan pajak harus angka 0 sampai 365.');
+    return (int) $n;
+}
+
+function simpan_hari_pajak(mixed $n): void
+{
+    q("INSERT OR REPLACE INTO setelan VALUES('pajak_hari',?)", [(string) hari_pajak_sah($n)]);
 }
 
 /** Nilai pembelian yang mungkin dicatat toko: tanpa PPN, atau dengan PPN jika PPN-nya memang dibayar. */
@@ -284,9 +298,9 @@ function calon_pajak(int $id): array
     $pms = pemasok_penjual()[$f['npwp'] . '|' . $f['penjual']] ?? 0;
     return semua("SELECT b.id,b.nomor,b.total,substr(b.waktu,1,10) AS tanggal,g.nama AS pemasok,x.pajak_id IS NOT NULL AS dipilih,b.pemasok_id=? AS sama FROM pembelian b
         JOIN pemasok g ON g.id=b.pemasok_id LEFT JOIN pajak_beli x ON x.pembelian_id=b.id
-        WHERE b.batal=0 AND b.jenis='beli' AND (x.pajak_id=? OR x.pajak_id IS NULL AND substr(b.waktu,1,10) BETWEEN date(?,'-45 days') AND date(?,'+45 days'))
+        WHERE b.batal=0 AND b.jenis='beli' AND (x.pajak_id=? OR x.pajak_id IS NULL AND substr(b.waktu,1,10) BETWEEN date(?,?) AND ?)
         ORDER BY dipilih DESC,b.pemasok_id=? DESC,ABS(julianday(substr(b.waktu,1,10))-julianday(?)),b.id LIMIT 80",
-        [$pms, $id, $f['tanggal'], $f['tanggal'], $pms, $f['tanggal']]);
+        [$pms, $id, $f['tanggal'], '-' . (int) setelan()['pajak_hari'] . ' days', $f['tanggal'], $pms, $f['tanggal']]);
 }
 
 function pasangkan_pajak(array $d): void

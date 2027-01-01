@@ -179,7 +179,9 @@ try {
         'POST pengguna' => fn() => ['id' => simpan_pengguna($d, $uid)],
         'POST setelan' => function () use ($d) {
             if (teks($d, 'toko') === '') throw new Galat('Nama toko wajib diisi.');
+            if (isset($d['pajak_hari'])) hari_pajak_sah($d['pajak_hari']);
             foreach (['toko', 'alamat', 'hp', 'kaki', 'stok_minus', 'kertas'] as $k) q('UPDATE setelan SET nilai=? WHERE kunci=?', [teks($d, $k), $k]);
+            if (isset($d['pajak_hari'])) simpan_hari_pajak($d['pajak_hari']);
         },
         'POST stok-lama' => fn() => simpan_stok_lama($d),
         'GET pajak' => fn() => daftar_pajak($_GET),

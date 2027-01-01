@@ -203,6 +203,26 @@ sama(nilai('SELECT COUNT(*) FROM pajak_beli WHERE pajak_id=?', [$idp]), 0, 'pasa
 pasangkan_pajak(['id' => $idp, 'pembelian' => [calon_pajak($idp)[0]['id']]]);
 sama([calon_pajak($idp)[0]['nomor'], calon_pajak($idp)[0]['dipilih']], ['PI.1', 1], 'pembelian yang dipilih ada di atas');
 $lain = (int) nilai("SELECT id FROM pajak_masukan WHERE nomor='04002600000000002'");
+$tglpi = nilai("SELECT substr(waktu,1,10) FROM pembelian WHERE nomor='PI.1'");
+$uji_hari = function (int $geser, string $n) use ($idp, $tglpi) {
+    simpan_hari_pajak($n);
+    q('DELETE FROM pajak_beli');
+    q('UPDATE pajak_masukan SET tanggal=date(?,?) WHERE id=?', [$tglpi, "$geser days", $idp]);
+    $ada = in_array('PI.1', array_column(calon_pajak($idp), 'nomor'), true);
+    cocokkan_pajak();
+    return [$ada, (bool) nilai('SELECT 1 FROM pajak_beli WHERE pajak_id=?', [$idp])];
+};
+$asli = nilai('SELECT tanggal FROM pajak_masukan WHERE id=?', [$idp]);
+q('UPDATE pajak_masukan SET batal=1 WHERE id=?', [$lain]);
+sama([$uji_hari(5, '5'), $uji_hari(6, '5'), $uji_hari(0, '0'), $uji_hari(-1, '30')], [[true, true], [false, false], [true, true], [false, false]], 'pencocokan hanya n hari sebelum tanggal faktur');
+$uji_hari(5, '5');
+simpan_hari_pajak('1');
+cocokkan_pajak();
+sama([calon_pajak($idp)[0]['dipilih'], setelan()['pajak_hari']], [1, '1'], 'pasangan tersimpan tidak lepas saat batas hari diubah');
+foreach (['', '-1', '366', '1.5', 'x'] as $n) tolak(fn() => simpan_hari_pajak($n), '0 sampai 365', "batas hari '$n'");
+simpan_hari_pajak('10');
+q('UPDATE pajak_masukan SET batal=0 WHERE id=?', [$lain]);
+q('UPDATE pajak_masukan SET tanggal=? WHERE id=?', [$asli, $idp]);
 tolak(fn() => pasangkan_pajak(['id' => $lain, 'pembelian' => [calon_pajak($idp)[0]['id']]]), 'sudah dipakai', 'satu pembelian untuk dua faktur');
 tolak(fn() => pasangkan_pajak(['id' => $idp, 'pembelian' => [9999]]), 'tidak ditemukan', 'pembelian tidak dikenal');
 $cd = catatan_dashboard();
