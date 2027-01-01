@@ -183,6 +183,8 @@ try {
         },
         'POST stok-lama' => fn() => simpan_stok_lama($d),
         'GET pajak' => fn() => daftar_pajak($_GET),
+        'GET catatan' => fn() => catatan_dashboard(),
+        'POST catatan' => fn() => tandai_catatan($d, $uid),
         'GET calon-pajak' => fn() => calon_pajak((int) ($_GET['id'] ?? 0)),
         'POST pasang-pajak' => fn() => pasangkan_pajak($d),
         'POST hapus-pajak' => fn() => q('DELETE FROM pajak_masukan WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,

@@ -22,6 +22,7 @@ const KOLOM_CORETAX = [
     'dpp' => '~^dpp( .*)?$|^dasar pengenaan pajak~',
     'ppn' => '~^ppn( rupiah| rp)?$|^vat$~',
     'ppnbm' => '~^ppnbm( .*)?$|^stlg$~',
+    'referensi' => '~^referensi$|^reference$~',
 ];
 
 function impor_coretax_unggahan(array $f, bool $simpan): array
@@ -58,14 +59,53 @@ function impor_coretax(array $berkas, bool $simpan): array
                 q('INSERT INTO pajak_masukan(' . implode(',', array_keys($f)) . ',waktu_impor) VALUES(' . str_repeat('?,', count($f)) . '?)', [...array_values($f), sekarang()]);
             }
         }
-        q('UPDATE pajak_masukan SET pembelian_id=NULL WHERE batal=1');
+        q('DELETE FROM pajak_beli WHERE pajak_id IN (SELECT id FROM pajak_masukan WHERE batal=1)');
         cocokkan_pajak();
         $sah = array_filter($faktur, fn($f) => !$f['batal']);
         $cocok = 0;
-        foreach ($sah as $f) if (nilai('SELECT pembelian_id FROM pajak_masukan WHERE nomor=?', [$f['nomor']])) $cocok++;
-        return ['baru' => $baru, 'ubah' => $ubah, 'batal' => count($faktur) - count($sah), 'harga' => array_sum(array_column($sah, 'harga')), 'ppn' => array_sum(array_column($sah, 'ppn')),
+        foreach ($sah as $f) if (nilai('SELECT 1 FROM pajak_beli b JOIN pajak_masukan p ON p.id=b.pajak_id WHERE p.nomor=?', [$f['nomor']])) $cocok++;
+        return ['baru' => $baru, 'ubah' => $ubah, 'batal' => count($faktur) - count($sah), 'harga' => array_sum(array_column($sah, 'harga')), 'ppn' => array_sum(array_map(fn($f) => tanpa_ppn($f['nomor']) ? 0 : $f['ppn'], $sah)),
+            'ppn_bebas' => array_sum(array_map(fn($f) => tanpa_ppn($f['nomor']) ? $f['ppn'] : 0, $sah)), 'dobel' => faktur_dobel(array_column($sah, 'nomor')),
             'cocok' => $cocok, 'belum' => count($sah) - $cocok, 'catatan' => $catatan];
     }, $simpan);
+}
+
+/** Kode transaksi 07 (tidak dipungut) dan 08 (dibebaskan): PPN tercantum, tetapi tidak dibayar dan tidak dikreditkan. */
+function tanpa_ppn(string $nomor): bool { return in_array(substr($nomor, 0, 2), ['07', '08'], true); }
+
+/** Kelompok faktur berlaku yang penjual, referensi, dan nilainya sama. Kuncinya berubah jika ada faktur baru di kelompok itu. */
+function kelompok_dobel(): array
+{
+    $r = [];
+    foreach (semua("SELECT p.id,p.nomor,p.tanggal,p.npwp,p.penjual,p.referensi,p.harga,p.ppn FROM pajak_masukan p WHERE p.batal=0 AND p.referensi<>'' AND EXISTS(SELECT 1 FROM pajak_masukan x
+        WHERE x.id<>p.id AND x.batal=0 AND x.npwp=p.npwp AND x.referensi=p.referensi AND x.harga=p.harga) ORDER BY p.tanggal,p.nomor") as $f) {
+        $k = "{$f['npwp']}|{$f['referensi']}|{$f['harga']}";
+        $r[$k] ??= ['penjual' => $f['penjual'], 'referensi' => $f['referensi'], 'harga' => $f['harga'], 'faktur' => []];
+        $r[$k]['faktur'][] = ['id' => $f['id'], 'nomor' => $f['nomor'], 'tanggal' => $f['tanggal']];
+    }
+    $selesai = array_column(semua('SELECT c.kunci,c.waktu,u.nama AS oleh FROM catatan_selesai c LEFT JOIN pengguna u ON u.id=c.pengguna_id'), null, 'kunci');
+    return array_values(array_map(function ($g) use ($selesai) {
+        $kunci = 'dobel:' . implode(',', array_column($g['faktur'], 'nomor'));
+        return $g + ['kunci' => $kunci, 'selesai' => $selesai[$kunci] ?? null];
+    }, $r));
+}
+
+/** Catatan untuk dashboard yang belum ditandai selesai. */
+function catatan_dashboard(): array { return array_values(array_filter(kelompok_dobel(), fn($g) => !$g['selesai'])); }
+
+function tandai_catatan(array $d, int $user): void
+{
+    $kunci = teks($d, 'kunci', 1000);
+    if (!in_array($kunci, array_column(kelompok_dobel(), 'kunci'), true)) throw new Galat('Catatan tidak ditemukan. Muat ulang halaman.');
+    if (!empty($d['buka'])) q('DELETE FROM catatan_selesai WHERE kunci=?', [$kunci]);
+    else q('INSERT OR REPLACE INTO catatan_selesai VALUES(?,?,?)', [$kunci, sekarang(), $user]);
+}
+
+/** Nomor faktur yang mungkin dobel. */
+function faktur_dobel(?array $hanya = null): array
+{
+    $r = array_merge([], ...array_map(fn($g) => array_column($g['faktur'], 'nomor'), kelompok_dobel()));
+    return $hanya === null ? $r : array_values(array_intersect($r, $hanya));
 }
 
 /** .xlsx atau .csv menjadi daftar baris. */
@@ -120,7 +160,7 @@ function baca_coretax(array $baris): array
             'masa' => masa_coretax($x('masa'), $x('tahun')), 'masa_kredit' => masa_coretax($x('masa_kredit'), $x('tahun_kredit')), 'status' => $status,
             // AMENDED = sudah diganti faktur lain, jadi nilainya tidak dihitung lagi.
             'batal' => preg_match('/cancel|batal|delete|reject|invalid|amended|diganti/i', $status) ? 1 : 0,
-            'harga' => $harga, 'dpp' => $dpp, 'ppn' => $ppn, 'ppnbm' => $ppnbm];
+            'harga' => $harga, 'dpp' => $dpp, 'ppn' => $ppn, 'ppnbm' => $ppnbm, 'referensi' => mb_substr($x('referensi'), 0, 100)];
     }
     if (!$r) throw new Galat('tidak ada faktur yang terbaca' . ($catatan ? " ({$catatan[0]})" : ''));
     return [$r, $catatan];
@@ -154,59 +194,110 @@ function nama_mirip(string $a, string $b): bool
 }
 
 /**
- * Pasangkan faktur dengan pembelian: pemasok sama, selisih nilai paling banyak Rp 1.000, jarak paling jauh 31 hari.
- * Nilai pembelian bisa tanpa atau dengan PPN. Tanggal terdekat didahulukan dan satu pembelian dipakai sekali.
+ * Pasangkan faktur dengan satu pembelian: pemasok sama, dan nomor fakturnya sama dengan referensi, atau
+ * selisih nilai paling banyak Rp 1.000 dengan jarak paling jauh 10 hari. Tanggal terdekat didahulukan.
+ * Faktur gabungan beberapa pembelian dipasangkan oleh pengguna.
  */
 function cocokkan_pajak(): int
 {
-    q('UPDATE pajak_masukan SET pembelian_id=NULL WHERE pembelian_id IN (SELECT id FROM pembelian WHERE batal=1)');
-    $beli = semua("SELECT b.id,b.total,substr(b.waktu,1,10) AS tgl,b.pemasok_id,g.nama FROM pembelian b JOIN pemasok g ON g.id=b.pemasok_id
-        WHERE b.batal=0 AND b.jenis='beli' AND b.id NOT IN (SELECT pembelian_id FROM pajak_masukan WHERE pembelian_id IS NOT NULL)");
-    // Pasangan yang pernah dipilih mengajarkan nama: NPWP penjual => pemasok.
-    $kenal = [];
-    foreach (semua("SELECT DISTINCT p.npwp,b.pemasok_id FROM pajak_masukan p JOIN pembelian b ON b.id=p.pembelian_id WHERE p.npwp<>''") as $k) $kenal[$k['npwp']][$k['pemasok_id']] = true;
-    $mirip = $calon = [];
-    foreach (semua('SELECT id,tanggal,npwp,penjual,harga,ppn,ppnbm FROM pajak_masukan WHERE batal=0 AND pembelian_id IS NULL') as $f) foreach ($beli as $b) {
-        if (min(abs($b['total'] - $f['harga']), abs($b['total'] - $f['harga'] - $f['ppn'] - $f['ppnbm'])) > 1000) continue;
+    q('DELETE FROM pajak_beli WHERE pembelian_id IN (SELECT id FROM pembelian WHERE batal=1)');
+    $beli = semua("SELECT b.id,b.total,b.faktur,substr(b.waktu,1,10) AS tgl,b.pemasok_id,g.nama FROM pembelian b JOIN pemasok g ON g.id=b.pemasok_id
+        WHERE b.batal=0 AND b.jenis='beli' AND b.id NOT IN (SELECT pembelian_id FROM pajak_beli)");
+    $pemasok = pemasok_penjual();
+    $calon = [];
+    foreach (semua('SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN (SELECT pajak_id FROM pajak_beli)') as $f) foreach ($beli as $b) {
+        if (($pemasok[$f['npwp'] . '|' . $f['penjual']] ?? 0) !== $b['pemasok_id']) continue;
+        $a = preg_replace('/\D/', '', $b['faktur']);
         $hari = abs(strtotime($b['tgl']) - strtotime($f['tanggal'])) / 86400;
-        if ($hari > 31) continue;
-        if (isset($kenal[$f['npwp']][$b['pemasok_id']]) || ($mirip[$f['penjual']][$b['nama']] ??= nama_mirip($f['penjual'], $b['nama']))) $calon[] = [$hari, $f['id'], $b['id']];
+        if (strlen($a) >= 6 && $a === preg_replace('/\D/', '', $f['referensi'])) $calon[] = [-1, $f['id'], $b['id']];
+        elseif ($hari <= 10 && min(array_map(fn($n) => abs($b['total'] - $n), nilai_faktur($f))) <= 1000) $calon[] = [$hari, $f['id'], $b['id']];
     }
     sort($calon);
     $pf = $pb = [];
     foreach ($calon as [, $f, $b]) {
         if (isset($pf[$f]) || isset($pb[$b])) continue;
         $pf[$f] = $pb[$b] = true;
-        q('UPDATE pajak_masukan SET pembelian_id=? WHERE id=?', [$b, $f]);
+        q('INSERT INTO pajak_beli VALUES(?,?)', [$b, $f]);
     }
     return count($pf);
+}
+
+/** Nilai pembelian yang mungkin dicatat toko: tanpa PPN, atau dengan PPN jika PPN-nya memang dibayar. */
+function nilai_faktur(array $f): array
+{
+    return tanpa_ppn($f['nomor']) ? [$f['harga']] : [$f['harga'] + $f['ppn'] + $f['ppnbm'], $f['harga']];
+}
+
+/** @return array<string,int> "npwp|penjual" => id pemasok, dari pasangan yang sudah ada lalu dari kemiripan nama */
+function pemasok_penjual(): array
+{
+    $kenal = array_column(semua("SELECT p.npwp,MIN(b.pemasok_id) AS id FROM pajak_masukan p JOIN pajak_beli x ON x.pajak_id=p.id JOIN pembelian b ON b.id=x.pembelian_id WHERE p.npwp<>'' GROUP BY p.npwp"), 'id', 'npwp');
+    $pemasok = semua('SELECT id,nama FROM pemasok WHERE aktif=1');
+    $r = [];
+    foreach (semua('SELECT DISTINCT npwp,penjual FROM pajak_masukan') as $f) {
+        $id = $kenal[$f['npwp']] ?? 0;
+        if (!$id) foreach ($pemasok as $p) if (nama_mirip($f['penjual'], $p['nama'])) { $id = $p['id']; break; }
+        if ($id) $r[$f['npwp'] . '|' . $f['penjual']] = (int) $id;
+    }
+    return $r;
 }
 
 function daftar_pajak(array $g): array
 {
     $r = rentang($g);
-    $t = [$g['dari'], $g['sampai']];
+    $faktur = semua('SELECT * FROM pajak_masukan WHERE tanggal BETWEEN ? AND ? ORDER BY tanggal DESC,id DESC', [$g['dari'], $g['sampai']]);
+    $pasangan = [];
+    foreach (semua('SELECT x.pajak_id,b.id,b.nomor,b.total,substr(b.waktu,1,10) AS tanggal,g.nama AS pemasok FROM pajak_beli x JOIN pembelian b ON b.id=x.pembelian_id
+        JOIN pemasok g ON g.id=b.pemasok_id WHERE b.batal=0 ORDER BY b.waktu') as $b) $pasangan[$b['pajak_id']][] = $b;
+    $dobel = [];
+    foreach (kelompok_dobel() as $k) foreach ($k['faktur'] as $x) $dobel[$x['nomor']] = ['kunci' => $k['kunci'], 'selesai' => $k['selesai']];
+    // Bandingkan per pemasok: nilai faktur pajak dan nilai pembelian pada tanggal yang sama.
+    $banding = [];
+    foreach (semua("SELECT b.pemasok_id AS id,g.nama,COUNT(*) AS beli,SUM(b.total) AS nilai_beli FROM pembelian b JOIN pemasok g ON g.id=b.pemasok_id
+        WHERE b.batal=0 AND b.jenis='beli' AND b.waktu BETWEEN ? AND ? GROUP BY b.pemasok_id", $r) as $b) $banding[$b['id']] = $b + ['faktur' => 0, 'nilai_faktur' => 0];
+    $pemasok = pemasok_penjual();
+    $nama = array_column(semua('SELECT id,nama FROM pemasok'), 'nama', 'id');
+    foreach ($faktur as &$f) {
+        $f['beli'] = $pasangan[$f['id']] ?? [];
+        $f['bebas'] = tanpa_ppn($f['nomor']);
+        $f['dobel'] = $dobel[$f['nomor']] ?? null;
+        if ($f['batal']) continue;
+        $k = $pemasok[$f['npwp'] . '|' . $f['penjual']] ?? 'x' . $f['penjual'];
+        $banding[$k] ??= ['nama' => $nama[$k] ?? $f['penjual'], 'beli' => 0, 'nilai_beli' => 0, 'faktur' => 0, 'nilai_faktur' => 0];
+        $banding[$k]['faktur']++;
+        $banding[$k]['nilai_faktur'] += nilai_faktur($f)[0];
+    }
+    unset($f);
+    usort($banding, fn($a, $b) => max($b['nilai_beli'], $b['nilai_faktur']) <=> max($a['nilai_beli'], $a['nilai_faktur']));
     return [
-        'faktur' => semua('SELECT p.*,b.nomor AS beli_nomor,b.total AS beli_total,substr(b.waktu,1,10) AS beli_tanggal,g.nama AS pemasok FROM pajak_masukan p
-            LEFT JOIN pembelian b ON b.id=p.pembelian_id LEFT JOIN pemasok g ON g.id=b.pemasok_id WHERE p.tanggal BETWEEN ? AND ? ORDER BY p.tanggal DESC,p.id DESC', $t),
+        'faktur' => $faktur, 'banding' => $banding,
         'beli' => satu("SELECT COUNT(*) AS jumlah,COALESCE(SUM(total),0) AS nilai FROM pembelian WHERE batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?
-            AND id NOT IN (SELECT pembelian_id FROM pajak_masukan WHERE pembelian_id IS NOT NULL)", $r),
+            AND id NOT IN (SELECT pembelian_id FROM pajak_beli)", $r),
         'semua' => (int) nilai('SELECT COUNT(*) FROM pajak_masukan'),
     ];
 }
 
-/** Pembelian yang mungkin menjadi pasangan, paling dekat nilainya di atas. */
+/** Pembelian yang mungkin menjadi pasangan: yang sudah dipilih, lalu pemasok yang sama, lalu tanggal terdekat. */
 function calon_pajak(int $id): array
 {
     $f = satu('SELECT * FROM pajak_masukan WHERE id=?', [$id]) ?? throw new Galat('Faktur pajak tidak ditemukan.');
-    return semua("SELECT b.id,b.nomor,b.total,substr(b.waktu,1,10) AS tanggal,g.nama AS pemasok FROM pembelian b JOIN pemasok g ON g.id=b.pemasok_id
-        WHERE b.batal=0 AND b.jenis='beli' AND substr(b.waktu,1,10) BETWEEN date(?,'-60 days') AND date(?,'+60 days')
-        ORDER BY MIN(ABS(b.total-?),ABS(b.total-?)),b.waktu LIMIT 60", [$f['tanggal'], $f['tanggal'], $f['harga'], $f['harga'] + $f['ppn'] + $f['ppnbm']]);
+    return semua("SELECT b.id,b.nomor,b.total,substr(b.waktu,1,10) AS tanggal,g.nama AS pemasok,x.pajak_id IS NOT NULL AS dipilih FROM pembelian b
+        JOIN pemasok g ON g.id=b.pemasok_id LEFT JOIN pajak_beli x ON x.pembelian_id=b.id
+        WHERE b.batal=0 AND b.jenis='beli' AND (x.pajak_id=? OR x.pajak_id IS NULL AND substr(b.waktu,1,10) BETWEEN date(?,'-45 days') AND date(?,'+45 days'))
+        ORDER BY dipilih DESC,b.pemasok_id=? DESC,ABS(julianday(substr(b.waktu,1,10))-julianday(?)),b.id LIMIT 80",
+        [$id, $f['tanggal'], $f['tanggal'], pemasok_penjual()[$f['npwp'] . '|' . $f['penjual']] ?? 0, $f['tanggal']]);
 }
 
 function pasangkan_pajak(array $d): void
 {
-    $beli = (int) ($d['pembelian_id'] ?? 0) ?: null;
-    if ($beli && !nilai("SELECT 1 FROM pembelian WHERE id=? AND batal=0 AND jenis='beli'", [$beli])) throw new Galat('Pembelian tidak ditemukan.');
-    if (!q('UPDATE pajak_masukan SET pembelian_id=? WHERE id=? AND batal=0', [$beli, (int) ($d['id'] ?? 0)])->rowCount()) throw new Galat('Faktur pajak tidak ditemukan atau sudah batal.');
+    transaksi(function () use ($d) {
+        $id = (int) ($d['id'] ?? 0);
+        if (!nilai('SELECT 1 FROM pajak_masukan WHERE id=? AND batal=0', [$id])) throw new Galat('Faktur pajak tidak ditemukan atau sudah batal.');
+        q('DELETE FROM pajak_beli WHERE pajak_id=?', [$id]);
+        foreach (array_unique(array_map('intval', (array) ($d['pembelian'] ?? []))) as $b) {
+            if (!nilai("SELECT 1 FROM pembelian WHERE id=? AND batal=0 AND jenis='beli'", [$b])) throw new Galat('Pembelian tidak ditemukan.');
+            if (nilai('SELECT 1 FROM pajak_beli WHERE pembelian_id=?', [$b])) throw new Galat('Pembelian itu sudah dipakai faktur pajak lain.');
+            q('INSERT INTO pajak_beli VALUES(?,?)', [$b, $id]);
+        }
+    });
 }

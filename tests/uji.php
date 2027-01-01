@@ -177,31 +177,42 @@ sama(count(daftar_opname()), 2, 'opname yang ditolak tidak tersimpan');
 
 /* ---- pajak masukan Coretax ---- */
 sama(array_map('uang_coretax', ['1.234.567,00', '1,234,567.00', '1234567.4', '1234567', '', 'Rp 5.000', '12,5']), [1234567, 1234567, 1234567, 1234567, 0, 5000, 13], 'membaca rupiah Coretax');
-sama([nama_mirip('EAST HOPE AGRICULTURE SURABAYA', 'PT. EAST HOPE AGRICULTURE SURABAYA'), nama_mirip('PT NEW HOPE INDONESIA', 'PT. EAST HOPE AGRICULTURE SURABAYA'), nama_mirip('PT MEDION FARMA', 'MEDION')], [true, false, true], 'kemiripan nama pemasok');
-$jc = ['NPWP Penjual', 'Nama Penjual', 'Nomor Faktur Pajak', 'Tanggal Faktur Pajak', 'Masa Pajak', 'Tahun', 'Masa Pajak Pengkreditkan', 'Tahun Pajak Pengkreditan', 'Status Faktur', 'Harga Jual/Penggantian/DPP', 'DPP Nilai Lain/DPP', 'PPN', 'PPnBM', 'Perekam'];
-$fk = fn($no, $tgl, $st, $harga, $ppn, $nama = 'PT PABRIK') => ['0011223344556000', $nama, $no, $tgl, 'Januari', '2026', '', '', $st, $harga, (string) round((int) $harga * 11 / 12), $ppn, '0', 'X'];
+sama([nama_mirip('SUMBER PAKAN JAYA', 'PT. SUMBER PAKAN JAYA'), nama_mirip('PT TIMUR PAKAN INDONESIA', 'PT. SUMBER PAKAN JAYA'), nama_mirip('PT OBATKU FARMA', 'OBATKU')], [true, false, true], 'kemiripan nama pemasok');
+$jc = ['NPWP Penjual', 'Nama Penjual', 'Nomor Faktur Pajak', 'Tanggal Faktur Pajak', 'Masa Pajak', 'Tahun', 'Masa Pajak Pengkreditkan', 'Tahun Pajak Pengkreditan', 'Status Faktur', 'Harga Jual/Penggantian/DPP', 'DPP Nilai Lain/DPP', 'PPN', 'PPnBM', 'Perekam', 'Referensi'];
+$fk = fn($no, $tgl, $st, $harga, $ppn, $nama = 'PT PABRIK', $ref = '') => ['0011223344556000', $nama, $no, $tgl, 'Januari', '2026', '', '', $st, $harga, (string) round((int) $harga * 11 / 12), $ppn, '0', 'X', $ref];
 $ct = ['a' => xlsx('coretax', [$jc,
-    $fk('08002600000000001', '2026-01-03T00:00:00', 'APPROVED', '900000', '0'),
+    $fk('08002600000000001', '2026-01-03T00:00:00', 'APPROVED', '900000', '99000', 'PT PABRIK', 'INV 1'),
+    $fk('08002600000000004', '2026-02-28', 'APPROVED', '900000', '99000', 'PT PABRIK', 'INV 1'),
     $fk('04002600000000002', '05/01/2026', 'CREDITED', '900000', '99000'),
     $fk('04002600000000003', '05/01/2026', 'CANCELED', '900000', '99000'),
     $fk('4.00E+16', '05/01/2026', 'APPROVED', '1', '1')])];
 $sblm = [nilai('SELECT COUNT(*)||SUM(total)||SUM(sisa) FROM pembelian'), $stok(), laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31'])['laba']];
 $hc = impor_coretax($ct, false);
-sama([(int) nilai('SELECT COUNT(*) FROM pajak_masukan'), $hc['baru'], count($hc['catatan'])], [0, 3, 1], 'periksa berkas tidak menyimpan');
+sama([(int) nilai('SELECT COUNT(*) FROM pajak_masukan'), $hc['baru'], count($hc['catatan'])], [0, 4, 1], 'periksa berkas tidak menyimpan');
 $hc = impor_coretax($ct, true);
-sama([$hc['baru'], $hc['batal'], $hc['ppn'], $hc['cocok'], $hc['belum']], [3, 1, 99000, 1, 1], 'impor pajak masukan');
-sama(nilai("SELECT b.nomor FROM pajak_masukan p JOIN pembelian b ON b.id=p.pembelian_id WHERE p.nomor='08002600000000001'"), 'PI.1', 'faktur dipasangkan dengan pembelian terdekat');
+sama([$hc['baru'], $hc['batal'], $hc['ppn'], $hc['ppn_bebas'], $hc['cocok'], $hc['belum'], count($hc['dobel'])], [4, 1, 99000, 198000, 1, 2, 2], 'impor pajak masukan');
+sama(nilai("SELECT b.nomor FROM pajak_masukan p JOIN pajak_beli x ON x.pajak_id=p.id JOIN pembelian b ON b.id=x.pembelian_id WHERE p.nomor='08002600000000001'"), 'PI.1', 'faktur dipasangkan dengan pembelian terdekat');
 sama([nilai('SELECT COUNT(*)||SUM(total)||SUM(sisa) FROM pembelian'), $stok(), laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31'])['laba']], $sblm, 'pajak masukan tidak mengubah pembelian, utang, stok, dan laba');
 $hc = impor_coretax($ct, true);
-sama([$hc['baru'], $hc['ubah'], (int) nilai('SELECT COUNT(*) FROM pajak_masukan')], [0, 3, 3], 'impor ulang tidak dobel');
+sama([$hc['baru'], $hc['ubah'], (int) nilai('SELECT COUNT(*) FROM pajak_masukan')], [0, 4, 4], 'impor ulang tidak dobel');
 $dp = daftar_pajak(['dari' => '2026-01-01', 'sampai' => '2026-01-31']);
-sama([count($dp['faktur']), $dp['faktur'][0]['masa'], $dp['faktur'][0]['masa_kredit']], [3, '2026-01', ''], 'daftar pajak masukan');
+sama([count($dp['faktur']), $dp['faktur'][0]['masa'], $dp['faktur'][0]['masa_kredit'], $dp['banding'][0]['nilai_beli'], $dp['banding'][0]['nilai_faktur']], [3, '2026-01', '', 900000, 1899000], 'daftar pajak masukan');
 $idp = (int) nilai("SELECT id FROM pajak_masukan WHERE nomor='08002600000000001'");
-pasangkan_pajak(['id' => $idp, 'pembelian_id' => '']);
-sama(nilai('SELECT pembelian_id FROM pajak_masukan WHERE id=?', [$idp]), null, 'pasangan bisa dilepas');
-pasangkan_pajak(['id' => $idp, 'pembelian_id' => calon_pajak($idp)[0]['id']]);
-sama(calon_pajak($idp)[0]['nomor'], 'PI.1', 'calon terdekat di atas');
-tolak(fn() => pasangkan_pajak(['id' => $idp, 'pembelian_id' => 9999]), 'tidak ditemukan', 'pembelian tidak dikenal');
+pasangkan_pajak(['id' => $idp, 'pembelian' => []]);
+sama(nilai('SELECT COUNT(*) FROM pajak_beli WHERE pajak_id=?', [$idp]), 0, 'pasangan bisa dilepas');
+pasangkan_pajak(['id' => $idp, 'pembelian' => [calon_pajak($idp)[0]['id']]]);
+sama([calon_pajak($idp)[0]['nomor'], calon_pajak($idp)[0]['dipilih']], ['PI.1', 1], 'pembelian yang dipilih ada di atas');
+$lain = (int) nilai("SELECT id FROM pajak_masukan WHERE nomor='04002600000000002'");
+tolak(fn() => pasangkan_pajak(['id' => $lain, 'pembelian' => [calon_pajak($idp)[0]['id']]]), 'sudah dipakai', 'satu pembelian untuk dua faktur');
+tolak(fn() => pasangkan_pajak(['id' => $idp, 'pembelian' => [9999]]), 'tidak ditemukan', 'pembelian tidak dikenal');
+$cd = catatan_dashboard();
+sama([count($cd), count($cd[0]['faktur']), $cd[0]['referensi']], [1, 2, 'INV 1'], 'catatan faktur dobel');
+tandai_catatan(['kunci' => $cd[0]['kunci']], $u);
+impor_coretax($ct, true);
+sama(count(catatan_dashboard()), 0, 'catatan yang selesai tidak muncul lagi setelah impor ulang');
+tandai_catatan(['kunci' => $cd[0]['kunci'], 'buka' => 1], $u);
+sama(count(catatan_dashboard()), 1, 'catatan bisa ditampilkan lagi');
+tolak(fn() => tandai_catatan(['kunci' => 'lain'], $u), 'tidak ditemukan', 'catatan tidak dikenal');
 file_put_contents("$tmp/c.csv", "\xEF\xBB\xBF" . implode(';', $jc) . "\n" . implode(';', $fk('04002600000000009', '07-02-2026', 'APPROVED', '1.000.000,00', '110.000,00')) . "\n");
 sama(impor_coretax(['c' => "$tmp/c.csv"], false)['ppn'], 110000, 'impor csv');
 tolak(fn() => impor_coretax(['k' => xlsx('keluaran', [['NPWP Pembeli', 'Nama Pembeli', 'Nomor Faktur Pajak', 'Tanggal Faktur Pajak', 'PPN'], ['1', 'X', '04002600000000009', '07/02/2026', '1']])], false), 'Pajak Keluaran', 'berkas pajak keluaran');

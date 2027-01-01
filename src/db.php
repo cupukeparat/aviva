@@ -155,4 +155,25 @@ CREATE TABLE pajak_masukan(
   pembelian_id INTEGER REFERENCES pembelian(id) ON DELETE SET NULL, waktu_impor TEXT NOT NULL);
 CREATE INDEX i_pajak_tanggal ON pajak_masukan(tanggal);
 CREATE INDEX i_pajak_beli ON pajak_masukan(pembelian_id);
+SQL, <<<'SQL'
+-- satu faktur pajak bisa mencakup beberapa pembelian, jadi pasangannya pindah ke tabel sendiri
+CREATE TABLE pajak_baru(
+  id INTEGER PRIMARY KEY, nomor TEXT NOT NULL UNIQUE, tanggal TEXT NOT NULL, npwp TEXT NOT NULL DEFAULT '', penjual TEXT NOT NULL,
+  masa TEXT NOT NULL DEFAULT '', masa_kredit TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', batal INTEGER NOT NULL DEFAULT 0,
+  harga INTEGER NOT NULL, dpp INTEGER NOT NULL, ppn INTEGER NOT NULL, ppnbm INTEGER NOT NULL DEFAULT 0,
+  referensi TEXT NOT NULL DEFAULT '', waktu_impor TEXT NOT NULL);
+INSERT INTO pajak_baru(id,nomor,tanggal,npwp,penjual,masa,masa_kredit,status,batal,harga,dpp,ppn,ppnbm,waktu_impor)
+  SELECT id,nomor,tanggal,npwp,penjual,masa,masa_kredit,status,batal,harga,dpp,ppn,ppnbm,waktu_impor FROM pajak_masukan;
+CREATE TEMP TABLE pasangan_lama AS SELECT id,pembelian_id FROM pajak_masukan WHERE pembelian_id IS NOT NULL GROUP BY pembelian_id;
+DROP TABLE pajak_masukan;
+ALTER TABLE pajak_baru RENAME TO pajak_masukan;
+CREATE INDEX i_pajak_tanggal ON pajak_masukan(tanggal);
+CREATE TABLE pajak_beli(
+  pembelian_id INTEGER PRIMARY KEY REFERENCES pembelian(id) ON DELETE CASCADE,
+  pajak_id INTEGER NOT NULL REFERENCES pajak_masukan(id) ON DELETE CASCADE);
+CREATE INDEX i_pajak_beli ON pajak_beli(pajak_id);
+INSERT INTO pajak_beli SELECT pembelian_id,id FROM pasangan_lama;
+DROP TABLE pasangan_lama;
+-- catatan dashboard dibuat dari data; yang disimpan hanya yang sudah ditandai selesai
+CREATE TABLE catatan_selesai(kunci TEXT PRIMARY KEY, waktu TEXT NOT NULL, pengguna_id INTEGER REFERENCES pengguna(id));
 SQL];
