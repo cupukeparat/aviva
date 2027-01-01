@@ -2,6 +2,7 @@
 # Pasang atau perbarui kasir Aviva di VPS Ubuntu/Debian. Aman dijalankan ulang.
 #   bash pasang.sh kasir.namadomain.com
 set -euo pipefail
+umask 022 # aplikasi harus bisa dibaca www-data
 
 utama() {
 DOMAIN="${1:-}"
