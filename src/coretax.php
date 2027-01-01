@@ -281,11 +281,12 @@ function daftar_pajak(array $g): array
 function calon_pajak(int $id): array
 {
     $f = satu('SELECT * FROM pajak_masukan WHERE id=?', [$id]) ?? throw new Galat('Faktur pajak tidak ditemukan.');
-    return semua("SELECT b.id,b.nomor,b.total,substr(b.waktu,1,10) AS tanggal,g.nama AS pemasok,x.pajak_id IS NOT NULL AS dipilih FROM pembelian b
+    $pms = pemasok_penjual()[$f['npwp'] . '|' . $f['penjual']] ?? 0;
+    return semua("SELECT b.id,b.nomor,b.total,substr(b.waktu,1,10) AS tanggal,g.nama AS pemasok,x.pajak_id IS NOT NULL AS dipilih,b.pemasok_id=? AS sama FROM pembelian b
         JOIN pemasok g ON g.id=b.pemasok_id LEFT JOIN pajak_beli x ON x.pembelian_id=b.id
         WHERE b.batal=0 AND b.jenis='beli' AND (x.pajak_id=? OR x.pajak_id IS NULL AND substr(b.waktu,1,10) BETWEEN date(?,'-45 days') AND date(?,'+45 days'))
         ORDER BY dipilih DESC,b.pemasok_id=? DESC,ABS(julianday(substr(b.waktu,1,10))-julianday(?)),b.id LIMIT 80",
-        [$id, $f['tanggal'], $f['tanggal'], pemasok_penjual()[$f['npwp'] . '|' . $f['penjual']] ?? 0, $f['tanggal']]);
+        [$pms, $id, $f['tanggal'], $f['tanggal'], $pms, $f['tanggal']]);
 }
 
 function pasangkan_pajak(array $d): void

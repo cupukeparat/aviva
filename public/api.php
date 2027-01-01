@@ -187,6 +187,7 @@ try {
         'POST catatan' => fn() => tandai_catatan($d, $uid),
         'GET calon-pajak' => fn() => calon_pajak((int) ($_GET['id'] ?? 0)),
         'POST pasang-pajak' => fn() => pasangkan_pajak($d),
+        'POST cocokkan-pajak' => fn() => ['cocok' => transaksi(fn() => cocokkan_pajak())],
         'POST hapus-pajak' => fn() => q('DELETE FROM pajak_masukan WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,
         'POST impor-pajak' => fn() => impor_coretax_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan'])),
         'POST impor' => fn() => impor_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan']), $uid),
