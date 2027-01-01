@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Jakarta');
 $tmp = sys_get_temp_dir() . '/aviva-uji-' . getmypid();
 mkdir($tmp);
 putenv("AVIVA_DATA=$tmp");
-foreach (['db', 'toko', 'impor'] as $f) require __DIR__ . "/../src/$f.php";
+foreach (['db', 'toko', 'impor', 'coretax'] as $f) require __DIR__ . "/../src/$f.php";
 register_shutdown_function(function () use ($tmp) { array_map('unlink', glob("$tmp/*")); rmdir($tmp); });
 $ok = $gagal = 0;
 function sama(mixed $a, mixed $b, string $ket): void
@@ -174,6 +174,38 @@ tolak(fn() => simpan_opname(['item' => []], $u), 'Belum ada barang', 'opname kos
 tolak(fn() => simpan_opname(['item' => [['produk_id' => $pa, 'tercatat' => 1, 'fisik' => -1]]], $u), 'Hitungan', 'hitungan minus');
 tolak(fn() => simpan_opname(['item' => [$op['item'][0], $op['item'][0]]], $u), 'dua kali', 'barang dobel');
 sama(count(daftar_opname()), 2, 'opname yang ditolak tidak tersimpan');
+
+/* ---- pajak masukan Coretax ---- */
+sama(array_map('uang_coretax', ['1.234.567,00', '1,234,567.00', '1234567.4', '1234567', '', 'Rp 5.000', '12,5']), [1234567, 1234567, 1234567, 1234567, 0, 5000, 13], 'membaca rupiah Coretax');
+sama([nama_mirip('EAST HOPE AGRICULTURE SURABAYA', 'PT. EAST HOPE AGRICULTURE SURABAYA'), nama_mirip('PT NEW HOPE INDONESIA', 'PT. EAST HOPE AGRICULTURE SURABAYA'), nama_mirip('PT MEDION FARMA', 'MEDION')], [true, false, true], 'kemiripan nama pemasok');
+$jc = ['NPWP Penjual', 'Nama Penjual', 'Nomor Faktur Pajak', 'Tanggal Faktur Pajak', 'Masa Pajak', 'Tahun', 'Masa Pajak Pengkreditkan', 'Tahun Pajak Pengkreditan', 'Status Faktur', 'Harga Jual/Penggantian/DPP', 'DPP Nilai Lain/DPP', 'PPN', 'PPnBM', 'Perekam'];
+$fk = fn($no, $tgl, $st, $harga, $ppn, $nama = 'PT PABRIK') => ['0011223344556000', $nama, $no, $tgl, 'Januari', '2026', '', '', $st, $harga, (string) round((int) $harga * 11 / 12), $ppn, '0', 'X'];
+$ct = ['a' => xlsx('coretax', [$jc,
+    $fk('08002600000000001', '2026-01-03T00:00:00', 'APPROVED', '900000', '0'),
+    $fk('04002600000000002', '05/01/2026', 'CREDITED', '900000', '99000'),
+    $fk('04002600000000003', '05/01/2026', 'CANCELED', '900000', '99000'),
+    $fk('4.00E+16', '05/01/2026', 'APPROVED', '1', '1')])];
+$sblm = [nilai('SELECT COUNT(*)||SUM(total)||SUM(sisa) FROM pembelian'), $stok(), laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31'])['laba']];
+$hc = impor_coretax($ct, false);
+sama([(int) nilai('SELECT COUNT(*) FROM pajak_masukan'), $hc['baru'], count($hc['catatan'])], [0, 3, 1], 'periksa berkas tidak menyimpan');
+$hc = impor_coretax($ct, true);
+sama([$hc['baru'], $hc['batal'], $hc['ppn'], $hc['cocok'], $hc['belum']], [3, 1, 99000, 1, 1], 'impor pajak masukan');
+sama(nilai("SELECT b.nomor FROM pajak_masukan p JOIN pembelian b ON b.id=p.pembelian_id WHERE p.nomor='08002600000000001'"), 'PI.1', 'faktur dipasangkan dengan pembelian terdekat');
+sama([nilai('SELECT COUNT(*)||SUM(total)||SUM(sisa) FROM pembelian'), $stok(), laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31'])['laba']], $sblm, 'pajak masukan tidak mengubah pembelian, utang, stok, dan laba');
+$hc = impor_coretax($ct, true);
+sama([$hc['baru'], $hc['ubah'], (int) nilai('SELECT COUNT(*) FROM pajak_masukan')], [0, 3, 3], 'impor ulang tidak dobel');
+$dp = daftar_pajak(['dari' => '2026-01-01', 'sampai' => '2026-01-31']);
+sama([count($dp['faktur']), $dp['faktur'][0]['masa'], $dp['faktur'][0]['masa_kredit']], [3, '2026-01', ''], 'daftar pajak masukan');
+$idp = (int) nilai("SELECT id FROM pajak_masukan WHERE nomor='08002600000000001'");
+pasangkan_pajak(['id' => $idp, 'pembelian_id' => '']);
+sama(nilai('SELECT pembelian_id FROM pajak_masukan WHERE id=?', [$idp]), null, 'pasangan bisa dilepas');
+pasangkan_pajak(['id' => $idp, 'pembelian_id' => calon_pajak($idp)[0]['id']]);
+sama(calon_pajak($idp)[0]['nomor'], 'PI.1', 'calon terdekat di atas');
+tolak(fn() => pasangkan_pajak(['id' => $idp, 'pembelian_id' => 9999]), 'tidak ditemukan', 'pembelian tidak dikenal');
+file_put_contents("$tmp/c.csv", "\xEF\xBB\xBF" . implode(';', $jc) . "\n" . implode(';', $fk('04002600000000009', '07-02-2026', 'APPROVED', '1.000.000,00', '110.000,00')) . "\n");
+sama(impor_coretax(['c' => "$tmp/c.csv"], false)['ppn'], 110000, 'impor csv');
+tolak(fn() => impor_coretax(['k' => xlsx('keluaran', [['NPWP Pembeli', 'Nama Pembeli', 'Nomor Faktur Pajak', 'Tanggal Faktur Pajak', 'PPN'], ['1', 'X', '04002600000000009', '07/02/2026', '1']])], false), 'Pajak Keluaran', 'berkas pajak keluaran');
+tolak(fn() => impor_coretax(['b' => $berkas['barang']], false), 'judul kolom', 'berkas lain');
 
 echo "$ok lolos, $gagal gagal\n";
 exit($gagal ? 1 : 0);

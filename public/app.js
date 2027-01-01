@@ -84,6 +84,7 @@ const IKON = {
   laporan: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   opname: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M8.5 10l1.5 1.5 2.5-3M8.5 16l1.5 1.5 2.5-3M15 10.5h1M15 16.5h1"/>',
+  pajak: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M10 18l6-6"/><circle cx="10.5" cy="12.5" r="1"/><circle cx="15.5" cy="17.5" r="1"/>',
   tema: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
   karung: '<path d="M6 9h12l2 12H4zM8 9L7 3h10l-1 6"/><path d="M12 18v-5M12 15.5c-1.800 0-2.600-.9-2.600-2.300M12 15.5c1.800 0 2.600-.9 2.600-2.300"/>',
 };
@@ -111,7 +112,7 @@ function gerbang(baru) {
 const HAL = {
   dashboard: ['Dashboard', halDashboard, 1],
   kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname, 1], pelanggan: ['Pelanggan', () => halPihak('piutang')],
-  pembelian: ['Pembelian', halBeli, 1], pemasok: ['Pemasok', () => halPihak('hutang'), 1], biaya: ['Biaya', halBiaya, 1], laporan: ['Laporan', halLaporan, 1], pengaturan: ['Pengaturan', halAtur, 1],
+  pembelian: ['Pembelian', halBeli, 1], pajak: ['Pajak masukan', halPajak, 1], pemasok: ['Pemasok', () => halPihak('hutang'), 1], biaya: ['Biaya', halBiaya, 1], laporan: ['Laporan', halLaporan, 1], pengaturan: ['Pengaturan', halAtur, 1],
 };
 async function mulai() { await segarkan(); buka(); }
 function buka() {
@@ -619,6 +620,54 @@ async function halDashboard() {
   pasang(m);
   $$('[data-c]', m).forEach(b => b.onclick = () => { const [a, z] = cepat[b.dataset.c]; R.dash = { dari: iso(a), sampai: iso(z) }; $$('[data-r]', m).forEach(i => i.value = R.dash[i.dataset.r]); aksi(null, muat); });
   await muat();
+}
+
+/* ---------- pajak masukan ---------- */
+let saringPajak = '', cariPajak = '';
+const noFaktur = s => s.length === 17 ? s.replace(/^(\d{3})(\d{2})(\d{4})(\d{8})$/, '$1.$2.$3.$4') : s;
+async function halPajak() {
+  const m = utama(); let r;
+  const jenis = f => f.batal ? 'batal' : f.pembelian_id ? 'cocok' : 'belum', CAP = { batal: ['batal', 'Tidak berlaku'], cocok: ['ok', 'Cocok'], belum: ['utang', 'Belum cocok'] };
+  const g = () => {
+    const sah = r.faktur.filter(f => !f.batal), jml = k => sah.reduce((a, f) => a + f[k], 0), x = r.faktur.filter(f => (!saringPajak || jenis(f) === saringPajak) && (f.nomor + ' ' + f.penjual + ' ' + f.npwp).toLowerCase().includes(cariPajak.toLowerCase().replace(/^([\d.\- ]+)$/, y => y.replace(/\D/g, ''))));
+    isi($('#isi', m), !r.semua ? h`<section class="kotak"><h2>Belum ada data</h2><p>Di Coretax, buka daftar Pajak Masukan, ekspor ke Excel, lalu masukkan lewat tombol Impor dari Coretax.</p></section>` : h`<div class="angka4"><div>PPN masukan<b class="angka">${rp(jml('ppn'))}</b><span class="kecil">${n(sah.length)} faktur berlaku</span></div><div>Harga jual / DPP<b class="angka">${rp(jml('harga'))}</b></div><div>Faktur belum cocok<b class="angka">${n(sah.filter(f => !f.pembelian_id).length)}</b><span class="kecil">tidak ada pembelian yang nilainya sama</span></div><div>Pembelian tanpa faktur<b class="angka">${n(r.beli.jumlah)}</b><span class="kecil">${rp(r.beli.nilai)}</span></div></div>
+      <div class="kepala"><div class="pilih" style="margin-right:auto">${[['', 'Semua'], ['cocok', 'Cocok'], ['belum', 'Belum cocok'], ['batal', 'Tidak berlaku']].map(([k, t]) => h`<button data-j="${k}" aria-pressed="${k === saringPajak}">${t} ${n(k ? r.faktur.filter(f => jenis(f) === k).length : r.faktur.length)}</button>`)}</div><input type="search" id="cari" placeholder="Nomor faktur atau penjual" aria-label="Cari faktur" style="width:240px" value="${cariPajak}"></div>
+      <div class="tabel">${x.length ? h`<table><thead><tr><th>Tanggal</th><th>Faktur pajak</th><th class="k">DPP</th><th class="k">PPN</th><th>Pembelian</th></tr></thead><tbody>${x.map(f => h`<tr class="klik" data-id="${f.id}"><td>${tgl(f.tanggal + ' 00:00')}</td><td><button class="tautan">${f.penjual}</button><div class="kecil redup">${noFaktur(f.nomor)}${f.status && ` · ${f.status}`}</div></td><td class="k">${n(f.harga)}</td><td class="k">${n(f.ppn)}</td><td><span class="cap ${CAP[jenis(f)][0]}">${CAP[jenis(f)][1]}</span>${f.beli_nomor && h`<div class="kecil redup">${f.beli_nomor}</div>`}</td></tr>`)}</tbody></table>` : kosong('Tidak ada faktur yang cocok dengan pilihan ini.')}</div>`);
+    $$('[data-j]', m).forEach(b => b.onclick = () => { saringPajak = b.dataset.j; g(); });
+    if ($('#cari', m)) $('#cari', m).oninput = e => { cariPajak = e.target.value; const p = e.target.selectionStart; g(); const c = $('#cari', m); c.focus(); c.setSelectionRange(p, p); };
+  };
+  const muat = async () => { r = await api('pajak', undefined, R.pajak); g(); };
+  const [rt, pasang] = rentang('pajak', 365, muat);
+  isi(m, h`<div class="kepala"><h1>Pajak masukan</h1>${rt}<button class="t utama" id="impor">Impor dari Coretax</button></div><p class="redup">Faktur pajak hanya dicatat dan dicocokkan dengan pembelian. Pembelian, utang pemasok, stok, dan laba tidak berubah.</p><div id="isi"><p class="muat">Memuat…</p></div>`);
+  pasang(m);
+  $('#impor', m).onclick = () => formImporPajak(muat);
+  $('#isi', m).onclick = e => { const b = e.target.closest('tr[data-id]'); if (b) aksi(null, () => lihatPajak(r.faktur.find(f => f.id == b.dataset.id), muat)); };
+  await muat();
+}
+function formImporPajak(lalu) {
+  const d = dialog('Impor Pajak Masukan', h`<p>Pilih hasil ekspor Pajak Masukan dari Coretax (.xlsx atau .csv), boleh beberapa masa pajak sekaligus. Faktur yang sudah ada diperbarui, tidak dobel.</p><label>Berkas<input type="file" id="bpajak" multiple accept=".xlsx,.csv"></label><div id="hpajak"></div><div class="aksi"><button class="t" data-tutup>Kembali</button><button class="t utama" id="kpajak">Periksa berkas</button></div>`);
+  const b = $('#kpajak', d), salah = $('.salah', d); let siap = false;
+  const ulang = () => { siap = false; isi($('#hpajak', d), ''); b.textContent = 'Periksa berkas'; salah.textContent = ''; };
+  $('#bpajak', d).onchange = ulang;
+  b.onclick = () => aksi(b, async () => {
+    const berkas = $('#bpajak', d).files;
+    if (!berkas.length) throw new Error('Pilih berkasnya dulu.');
+    const f = new FormData(); for (const x of berkas) f.append('berkas[]', x); if (siap) f.append('simpan', '1');
+    const r = await api('impor-pajak', f);
+    if (siap) { d.close(); kabar(`${n(r.baru + r.ubah)} faktur pajak disimpan.`); return lalu(); }
+    const brs = (t, v) => h`<div class="jumlah"><span>${t}</span><span class="angka">${v}</span></div>`;
+    isi($('#hpajak', d), h`${brs('Faktur baru', n(r.baru))}${r.ubah > 0 && brs('Sudah ada, diperbarui', n(r.ubah))}${r.batal > 0 && brs('Batal atau diganti, tidak dihitung', n(r.batal))}${brs('Harga jual / DPP', rp(r.harga))}${brs('PPN', rp(r.ppn))}${brs('Cocok dengan pembelian', n(r.cocok))}${brs('Belum cocok', n(r.belum))}${r.catatan.length > 0 && h`<details><summary>${n(r.catatan.length)} baris dilewati</summary><ul class="kecil">${r.catatan.slice(0, 50).map(c => h`<li>${c}</li>`)}</ul></details>`}`);
+    siap = true; b.textContent = 'Simpan data ini';
+  }, salah);
+}
+async function lihatPajak(f, lalu) {
+  const calon = f.batal ? [] : await api('calon-pajak', undefined, { id: f.id }), masa = s => s ? new Date(s + '-01T00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : 'belum ada';
+  if (f.pembelian_id && !calon.some(c => c.id === f.pembelian_id)) calon.unshift({ id: f.pembelian_id, nomor: f.beli_nomor, tanggal: f.beli_tanggal, pemasok: f.pemasok, total: f.beli_total });
+  const brs = (t, v) => h`<div class="jumlah"><span class="redup">${t}</span><span>${v}</span></div>`;
+  const d = formDialog('Faktur ' + noFaktur(f.nomor), h`<p><b>${f.penjual}</b>${f.npwp && h`<br><span class="redup">NPWP ${f.npwp}</span>`}</p>${brs('Tanggal', tgl(f.tanggal + ' 00:00'))}${brs('Masa pajak', masa(f.masa))}${brs('Dikreditkan', masa(f.masa_kredit))}${brs('Status Coretax', f.status || 'tidak ada')}${brs('Harga jual / DPP', rp(f.harga))}${f.dpp !== f.harga && brs('DPP nilai lain', rp(f.dpp))}${brs('PPN', rp(f.ppn))}${f.ppnbm > 0 && brs('PPnBM', rp(f.ppnbm))}
+    ${f.batal ? h`<p class="awas">Faktur ini batal atau sudah diganti, jadi tidak dihitung.</p>` : h`<label style="margin-top:12px">Pembelian yang sesuai<select name="pembelian_id"><option value="">Belum ada</option>${calon.map(c => h`<option value="${c.id}" ${c.id === f.pembelian_id ? h`selected` : ''}>${c.nomor}, ${tgl(c.tanggal + ' 00:00')}, ${c.pemasok}, ${n(c.total)}</option>`)}</select></label>`}<button type="button" class="tautan merah" id="hpj">Hapus faktur ini</button>`,
+    async x => { if (!f.batal) await api('pasang-pajak', { id: f.id, pembelian_id: x.pembelian_id }); d.close(); await lalu(); }, f.batal ? 'Tutup' : 'Simpan');
+  $('#hpj', d).onclick = () => formDialog('Hapus faktur pajak ini?', h`<p>${noFaktur(f.nomor)} dari ${f.penjual}. Pembeliannya tidak berubah.</p>`, async () => { await api('hapus-pajak', { id: f.id }); $('#dialog').close(); await lalu(); }, 'Hapus');
 }
 
 /* ---------- laporan ---------- */

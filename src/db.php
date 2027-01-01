@@ -147,4 +147,12 @@ CREATE TABLE opname_item(
   id INTEGER PRIMARY KEY, opname_id INTEGER NOT NULL REFERENCES opname(id), produk_id INTEGER NOT NULL REFERENCES produk(id),
   nama TEXT NOT NULL, satuan TEXT NOT NULL, tercatat REAL NOT NULL, fisik REAL NOT NULL, selisih REAL NOT NULL, modal REAL NOT NULL);
 CREATE INDEX i_opname_item ON opname_item(opname_id);
+SQL, <<<'SQL'
+CREATE TABLE pajak_masukan(
+  id INTEGER PRIMARY KEY, nomor TEXT NOT NULL UNIQUE, tanggal TEXT NOT NULL, npwp TEXT NOT NULL DEFAULT '', penjual TEXT NOT NULL,
+  masa TEXT NOT NULL DEFAULT '', masa_kredit TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', batal INTEGER NOT NULL DEFAULT 0,
+  harga INTEGER NOT NULL, dpp INTEGER NOT NULL, ppn INTEGER NOT NULL, ppnbm INTEGER NOT NULL DEFAULT 0,
+  pembelian_id INTEGER REFERENCES pembelian(id) ON DELETE SET NULL, waktu_impor TEXT NOT NULL);
+CREATE INDEX i_pajak_tanggal ON pajak_masukan(tanggal);
+CREATE INDEX i_pajak_beli ON pajak_masukan(pembelian_id);
 SQL];

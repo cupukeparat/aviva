@@ -5,6 +5,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/../src/db.php';
 require __DIR__ . '/../src/toko.php';
 require __DIR__ . '/../src/impor.php';
+require __DIR__ . '/../src/coretax.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -114,7 +115,7 @@ try {
     if ($post) {
         // Header khusus tidak bisa dikirim situs lain: penangkal CSRF.
         if (($_SERVER['HTTP_X_AVIVA'] ?? '') !== '1') kirim(['galat' => 'Permintaan ditolak.'], 403);
-        $d = $r === 'impor' ? $_POST : json_decode((string) file_get_contents('php://input'), true);
+        $d = in_array($r, ['impor', 'impor-pajak'], true) ? $_POST : json_decode((string) file_get_contents('php://input'), true);
         if (!is_array($d)) throw new Galat('Data tidak terbaca. Jika sedang mengunggah, mungkin berkasnya terlalu besar.');
     }
     $baru = !nilai('SELECT 1 FROM pengguna LIMIT 1');
@@ -181,6 +182,11 @@ try {
             foreach (['toko', 'alamat', 'hp', 'kaki', 'stok_minus', 'kertas'] as $k) q('UPDATE setelan SET nilai=? WHERE kunci=?', [teks($d, $k), $k]);
         },
         'POST stok-lama' => fn() => simpan_stok_lama($d),
+        'GET pajak' => fn() => daftar_pajak($_GET),
+        'GET calon-pajak' => fn() => calon_pajak((int) ($_GET['id'] ?? 0)),
+        'POST pasang-pajak' => fn() => pasangkan_pajak($d),
+        'POST hapus-pajak' => fn() => q('DELETE FROM pajak_masukan WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,
+        'POST impor-pajak' => fn() => impor_coretax_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan'])),
         'POST impor' => fn() => impor_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan']), $uid),
     ];
     $k = ($post ? 'POST ' : 'GET ') . $r;
