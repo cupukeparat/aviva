@@ -243,7 +243,7 @@ function nota(int $id, bool $admin): array
     $n = satu('SELECT j.*,g.nama AS pelanggan,g.hp AS pelanggan_hp,g.alamat AS pelanggan_alamat,u.nama AS kasir FROM penjualan j
         LEFT JOIN pelanggan g ON g.id=j.pelanggan_id LEFT JOIN pengguna u ON u.id=j.pengguna_id WHERE j.id=?', [$id]);
     if (!$n) throw new Galat('Nota tidak ditemukan.');
-    $n['item'] = semua('SELECT i.*,p.jasa FROM penjualan_item i JOIN produk p ON p.id=i.produk_id WHERE i.penjualan_id=? ORDER BY i.id', [$id]);
+    $n['item'] = semua('SELECT i.*,p.jasa,p.kode,p.satuan AS dasar FROM penjualan_item i JOIN produk p ON p.id=i.produk_id WHERE i.penjualan_id=? ORDER BY i.id', [$id]);
     $n['surat_jalan'] = satu('SELECT nomor,waktu,penerima,alamat,hp,sopir,kendaraan FROM surat_jalan WHERE penjualan_id=?', [$id]);
     if (!$admin) foreach ($n['item'] as &$i) unset($i['modal']);
     return $n;

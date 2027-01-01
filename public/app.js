@@ -269,19 +269,33 @@ const struk = j => h`<div class="struk"><div class="tengah"><b>${S.setelan.toko}
   <div class="jumlah"><b>TOTAL</b><b>${rp(j.total)}</b></div>${!j.impor && h`<div class="jumlah"><span>${METODE[j.metode]}</span><span>${n(j.uang)}</span></div>`}
   ${j.uang > j.total && h`<div class="jumlah"><span>Kembali</span><span>${n(j.uang - j.total)}</span></div>`}${j.sisa > 0 && h`<div class="jumlah"><b>Belum dibayar</b><b>${n(j.sisa)}</b></div>`}
   ${j.catatan && h`<div>Catatan: ${j.catatan}</div>`}<hr><div class="tengah">${S.setelan.kaki}</div></div>`;
-const suratJalan = j => { const s = j.surat_jalan, barang = j.item.filter(i => !i.jasa), jml = {}; barang.forEach(i => jml[i.satuan] = (jml[i.satuan] || 0) + i.qty);
-  return h`<div class="sj"><div class="sjatas"><div><b class="sjtoko">${S.setelan.toko}</b><div>${S.setelan.alamat}</div><div>${S.setelan.hp && `HP ${S.setelan.hp}`}</div></div><div><b class="sjjudul">SURAT JALAN</b><table><tbody><tr><td>Nomor</td><td>${s.nomor}</td></tr><tr><td>Tanggal</td><td>${tgl(s.waktu)}</td></tr><tr><td>Nota</td><td>${j.nomor}</td></tr></tbody></table></div></div>
-  <div class="sjatas"><div><small>Dikirim kepada</small><br><b>${s.penerima}</b><div>${s.alamat}</div><div>${s.hp && `HP ${s.hp}`}</div></div><table><tbody><tr><td>Sopir</td><td>${s.sopir || '....................'}</td></tr><tr><td>Kendaraan</td><td>${s.kendaraan || '....................'}</td></tr></tbody></table></div>
-  <table class="sjisi"><thead><tr><th>No</th><th>Nama barang</th><th class="k">Jumlah</th><th>Satuan</th><th>Keterangan</th></tr></thead><tbody>${barang.map((i, x) => h`<tr><td>${x + 1}</td><td>${i.nama}</td><td class="k">${n(i.qty)}</td><td>${i.satuan}</td><td></td></tr>`)}</tbody></table>
-  <div class="sjbawah"><p><b>Jumlah: ${Object.entries(jml).map(([k, v]) => `${n(Math.round(v * 1000) / 1000)} ${k}`).join(', ')}</b>${j.catatan && h`<br>Catatan: ${j.catatan}`}<br>Barang diterima dalam keadaan baik dan jumlahnya sesuai.</p>
-  <div class="ttd"><div>Penerima<span>(..............................)</span></div><div>Sopir<span>(${s.sopir || '..............................'})</span></div><div>Hormat kami<span>(..............................)</span></div></div></div></div>`; };
+/** Zak dan ton hanya untuk barang yang satuan dasarnya jelas; selain itu jumlahnya ditulis di Keterangan. */
+function barisSj(i) {
+  const kg = i.dasar.toUpperCase() === 'KG', zak = /^(SAK|ZAK)$/i.test(i.satuan);
+  return { kode: i.kode, nama: i.nama, isi: kg && zak ? i.isi : null, zak: zak ? i.qty : null, ton: kg ? i.qty * i.isi / 1000 : null, ket: zak ? '' : `${n(i.qty)} ${i.satuan}` };
+}
+const BARIS_SJ = 8;
+function suratJalan(j) {
+  const s = j.surat_jalan, x = j.item.filter(i => !i.jasa).map(barisSj), jml = k => x.reduce((a, b) => a + (b[k] || 0), 0);
+  const koma = v => v === null ? '' : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(v), hal = Math.ceil(x.length / BARIS_SJ), ket = (a, b) => h`<div class="sjket"><span>${a}</span><span>: ${b}</span></div>`;
+  return h`${Array.from({ length: hal }, (_, p) => h`<div class="sj">
+    <div class="sjkepala"><div>${logo}</div><b class="sjjudul">SURAT JALAN</b><div class="k kecil">${hal > 1 && `Halaman ${p + 1} dari ${hal}`}</div>
+      <div><b>${S.setelan.toko}</b><div>${S.setelan.alamat}</div>${S.setelan.hp && h`<div>Telp: ${S.setelan.hp}</div>`}</div>
+      <div>${ket('Tanggal', `${tgl(s.waktu)} ${jam(s.waktu)}`)}${ket('Kepada Yth', h`<b>${s.penerima}</b>`)}${ket('No. Kendaraan', s.kendaraan)}${ket('Alamat', s.alamat)}</div>
+      <div>${ket('No', s.nomor)}${ket('Nota', j.nomor)}${ket('Pengemudi', s.sopir)}${ket('HP', s.hp)}</div></div>
+    <table><thead><tr><th>NO</th><th>Kode Pakan</th><th>Jenis Pakan</th><th>KG/bag</th><th>Zak</th><th>Ton</th><th>Keterangan</th></tr></thead>
+      <tbody>${Array.from({ length: BARIS_SJ }, (_, b) => { const i = x[p * BARIS_SJ + b]; return i ? h`<tr><td>${p * BARIS_SJ + b + 1}</td><td>${i.kode}</td><td>${i.nama}</td><td>${koma(i.isi)}</td><td>${koma(i.zak)}</td><td>${koma(i.ton)}</td><td>${i.ket}</td></tr>` : h`<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`; })}
+      ${p === hal - 1 ? h`<tr class="tebal"><td colspan="4">TOTAL ZAK</td><td>${koma(jml('zak'))}</td><td colspan="2">TOTAL TON: ${koma(Math.round(jml('ton') * 1e4) / 1e4)}</td></tr>` : h`<tr><td colspan="7">Bersambung ke halaman ${p + 2}</td></tr>`}</tbody></table>
+    ${p === hal - 1 && h`${j.catatan && h`<div class="sjcat">Catatan: ${j.catatan}</div>`}<div class="ttd">${['Accounting', 'Marketing', 'Pengemudi', 'Bag Timbangan', 'Bag Gudang', 'Penerima'].map(t => h`<div>${t}<i></i></div>`)}</div>`}
+    <div class="lembar"><span>Putih: Accounting</span><span>Merah: Customer</span><span>Hijau: Ekspedisi</span><span>Biru: DO</span><span>Kuning: Gudang</span></div></div>`)}`;
+}
 /** Ukuran kertas dipasang tepat sebelum mencetak: struk mengikuti printer kasir, surat jalan setengah A4. */
 function cetak(isinya, kelas, kertas = '') {
   const s = isi($('#struk'), isinya); s.className = kelas;
   let g = $('#kertas'); if (!g) { g = document.createElement('style'); g.id = 'kertas'; document.head.append(g); }
   g.textContent = kertas; print();
 }
-const cetakSj = j => cetak(suratJalan(j), 'a5', '@page{size:210mm 148mm;margin:8mm 10mm}');
+const cetakSj = j => cetak(suratJalan(j), 'a5', '@page{size:210mm 148mm;margin:6mm 9mm}');
 const formSj = j => formDialog(j.surat_jalan ? 'Ubah surat jalan' : 'Buat surat jalan', h`<p>Untuk nota ${j.nomor}. Dicetak setengah A4, tanpa harga.</p>${isianSj(j.surat_jalan || { penerima: j.pelanggan, alamat: j.pelanggan_alamat, hp: j.pelanggan_hp })}`,
   async f => { const r = await api('surat-jalan', { ...f, id: j.id }); lihatNota(r); cetakSj(r); }, 'Simpan dan cetak');
 const nomorWa = s => (s || '').replace(/\D/g, '').replace(/^0/, '62');
