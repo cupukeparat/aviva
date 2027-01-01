@@ -219,18 +219,32 @@ function buat_penjualan(array $d, int $user): int
             q('INSERT INTO penjualan_item(penjualan_id,produk_id,nama,satuan,isi,qty,harga,jumlah,modal) VALUES(?,?,?,?,?,?,?,?,?)', [$id, ...$i]);
         }
         foreach ($pakai as $pid => $qty) gerak_barang($pid, 'jual', -$qty, $nomor, $user);
+        if (!empty($d['surat_jalan'])) tulis_surat_jalan($id, (array) $d['surat_jalan'], $user);
         return $id;
     });
+}
+
+/** Satu nota paling banyak punya satu surat jalan. Jika sudah ada, isinya diperbarui dan nomornya tetap. */
+function tulis_surat_jalan(int $nota, array $d, int $user): void
+{
+    $j = satu('SELECT batal FROM penjualan WHERE id=?', [$nota]) ?? throw new Galat('Nota tidak ditemukan.');
+    if ($j['batal']) throw new Galat('Nota ini sudah dibatalkan.');
+    if (!nilai('SELECT 1 FROM penjualan_item i JOIN produk p ON p.id=i.produk_id WHERE i.penjualan_id=? AND p.jasa=0', [$nota])) throw new Galat('Nota ini tidak memuat barang untuk dikirim.');
+    $isi = [teks($d, 'penerima'), teks($d, 'alamat', 300), teks($d, 'hp', 60), teks($d, 'sopir', 60), teks($d, 'kendaraan', 30)];
+    if ($isi[0] === '') throw new Galat('Isi nama penerima di surat jalan.');
+    if ($id = nilai('SELECT id FROM surat_jalan WHERE penjualan_id=?', [$nota])) q('UPDATE surat_jalan SET penerima=?,alamat=?,hp=?,sopir=?,kendaraan=? WHERE id=?', [...$isi, $id]);
+    else q('INSERT INTO surat_jalan(penerima,alamat,hp,sopir,kendaraan,penjualan_id,nomor,waktu,pengguna_id) VALUES(?,?,?,?,?,?,?,?,?)', [...$isi, $nota, nomor_baru('surat_jalan', 'SJ'), sekarang(), $user]);
 }
 
 function angka(float $n): string { return rtrim(rtrim(number_format($n, 3, ',', '.'), '0'), ','); }
 
 function nota(int $id, bool $admin): array
 {
-    $n = satu('SELECT j.*,g.nama AS pelanggan,g.hp AS pelanggan_hp,u.nama AS kasir FROM penjualan j
+    $n = satu('SELECT j.*,g.nama AS pelanggan,g.hp AS pelanggan_hp,g.alamat AS pelanggan_alamat,u.nama AS kasir FROM penjualan j
         LEFT JOIN pelanggan g ON g.id=j.pelanggan_id LEFT JOIN pengguna u ON u.id=j.pengguna_id WHERE j.id=?', [$id]);
     if (!$n) throw new Galat('Nota tidak ditemukan.');
-    $n['item'] = semua('SELECT * FROM penjualan_item WHERE penjualan_id=? ORDER BY id', [$id]);
+    $n['item'] = semua('SELECT i.*,p.jasa FROM penjualan_item i JOIN produk p ON p.id=i.produk_id WHERE i.penjualan_id=? ORDER BY i.id', [$id]);
+    $n['surat_jalan'] = satu('SELECT nomor,waktu,penerima,alamat,hp,sopir,kendaraan FROM surat_jalan WHERE penjualan_id=?', [$id]);
     if (!$admin) foreach ($n['item'] as &$i) unset($i['modal']);
     return $n;
 }

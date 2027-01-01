@@ -167,6 +167,11 @@ try {
         'GET pesan-wa' => fn() => pesan_wa($_GET, $admin),
         'POST kirim-wa' => fn() => kirim_wa($d, $uid, $admin),
         'POST jual' => fn() => nota(buat_penjualan($d, $uid), $admin),
+        'POST surat-jalan' => function () use ($d, $uid, $admin) {
+            $nota = (int) ($d['id'] ?? 0);
+            transaksi(fn() => tulis_surat_jalan($nota, $d, $uid));
+            return nota($nota, $admin);
+        },
         'POST pihak' => fn() => ['id' => simpan_pihak($d)],
         'POST bayar' => fn() => bayar_utang($d, $uid),
         'GET fonnte' => fn() => keadaan_fonnte(),

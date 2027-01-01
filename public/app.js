@@ -66,7 +66,7 @@ const kosong = s => h`<div class="kosong">${s}</div>`;
 
 /* ---------- keadaan ---------- */
 const S = { saya: null, produk: [], pelanggan: [], pemasok: [], setelan: {}, putus: false };
-const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', klien: acak() });
+const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', sj: null, klien: acak() });
 let K = notaBaru();
 const admin = () => S.saya?.peran === 'admin', bisa = k => !!S.saya?.menu?.includes(k);
 async function segarkan() { Object.assign(S, await api('awal')); document.title = 'Kasir ' + S.setelan.toko; }
@@ -190,7 +190,8 @@ function gambarNota() {
     <div class="jumlah" style="margin-top:.6rem"><label for="uang" style="margin:0">Uang diterima</label><input id="uang" data-uang value="${K.uang === '' ? '' : uang(K.uang) || '0'}"></div>
     <div class="pilih"><button id="pas">Uang pas</button><button id="utang">Utang semua</button></div>
     <div class="jumlah tebal" style="margin:.6rem 0"><span id="lk"></span><span class="angka" id="nk"></span></div>
-    <label>Catatan<input id="cat" value="${K.catatan}" placeholder="Misalnya nama sopir atau tujuan kirim"></label></div>`}
+    <label>Catatan<input id="cat" value="${K.catatan}" placeholder="Misalnya titipan atau janji bayar"></label>
+    <label class="cek"><input type="checkbox" id="pakaisj" ${K.sj ? h`checked` : ''}>Pakai surat jalan</label>${K.sj && h`<div id="sj">${isianSj(sjKini())}</div>`}</div>`}
     <div class="salah" role="alert"></div>${K.item.length > 0 && h`<button class="t bayar" id="simpan">Simpan nota</button>`}`);
   formatUang(el);
   $('#plg').onchange = e => aksi(null, () => gantiPelanggan(e.target.value), $('.salah', el));
@@ -208,10 +209,15 @@ function gambarNota() {
   $('#pas').onclick = () => { K.uang = ''; $('#uang').value = ''; segarTotal(); };
   $('#utang').onclick = () => { K.uang = '0'; $('#uang').value = '0'; segarTotal(); if (!K.pelanggan) $('#plg').focus(); };
   $('#cat').oninput = e => K.catatan = e.target.value;
+  $('#pakaisj').onchange = e => { K.sj = e.target.checked ? {} : null; gambarNota(); $(K.sj ? '#sj input' : '#pakaisj').focus(); };
+  if (K.sj) $$('#sj input').forEach(i => i.oninput = () => K.sj[i.name] = i.value);
   $$('[data-m]', el).forEach(b => b.onclick = () => { K.metode = b.dataset.m; $$('[data-m]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#simpan').onclick = e => aksi(e.target, simpanNota, $('.salah', el));
   segarTotal();
 }
+/** Isian surat jalan mengikuti data pelanggan sampai diketik sendiri. */
+const sjKini = () => ({ penerima: K.pelanggan?.nama, alamat: K.pelanggan?.alamat, hp: K.pelanggan?.hp, ...K.sj });
+const isianSj = s => h`<label>Penerima<input name="penerima" required value="${s.penerima}"></label><label>Alamat kirim<input name="alamat" value="${s.alamat}"></label><label>Nomor HP penerima<input name="hp" inputmode="tel" value="${s.hp}"></label><div class="dua"><label>Sopir<input name="sopir" value="${s.sopir}"></label><label>Nomor kendaraan<input name="kendaraan" autocapitalize="characters" value="${s.kendaraan}"></label></div>`;
 function segarTotal() {
   const { sub, total, bayar } = hitung(), l = $('#lompat');
   l.hidden = !K.item.length; l.style.display = K.item.length ? '' : 'none';
@@ -247,7 +253,8 @@ async function simpanNota() {
   const { bayar, sub } = hitung();
   if (K.diskon > sub) throw new Error('Potongan melebihi total belanja.');
   if ($('#plg').value.trim() && !K.pelanggan) throw new Error('Pelanggan belum terdaftar. Pilih dari daftar atau simpan dulu.');
-  const r = await api('jual', { klien_id: K.klien, pelanggan_id: K.pelanggan?.id, diskon: K.diskon, uang: bayar, metode: K.metode, catatan: K.catatan, item: K.item.map(i => ({ satuan_id: i.s.id, qty: i.qty, harga: i.harga })) });
+  if (K.sj && !sjKini().penerima?.trim()) { $('#sj [name=penerima]').focus(); throw new Error('Isi nama penerima di surat jalan.'); }
+  const r = await api('jual', { surat_jalan: K.sj && sjKini(), klien_id: K.klien, pelanggan_id: K.pelanggan?.id, diskon: K.diskon, uang: bayar, metode: K.metode, catatan: K.catatan, item: K.item.map(i => ({ satuan_id: i.s.id, qty: i.qty, harga: i.harga })) });
   K = notaBaru();
   lihatNota(r);
   await segarkan();
@@ -262,6 +269,21 @@ const struk = j => h`<div class="struk"><div class="tengah"><b>${S.setelan.toko}
   <div class="jumlah"><b>TOTAL</b><b>${rp(j.total)}</b></div>${!j.impor && h`<div class="jumlah"><span>${METODE[j.metode]}</span><span>${n(j.uang)}</span></div>`}
   ${j.uang > j.total && h`<div class="jumlah"><span>Kembali</span><span>${n(j.uang - j.total)}</span></div>`}${j.sisa > 0 && h`<div class="jumlah"><b>Belum dibayar</b><b>${n(j.sisa)}</b></div>`}
   ${j.catatan && h`<div>Catatan: ${j.catatan}</div>`}<hr><div class="tengah">${S.setelan.kaki}</div></div>`;
+const suratJalan = j => { const s = j.surat_jalan, barang = j.item.filter(i => !i.jasa), jml = {}; barang.forEach(i => jml[i.satuan] = (jml[i.satuan] || 0) + i.qty);
+  return h`<div class="sj"><div class="sjatas"><div><b class="sjtoko">${S.setelan.toko}</b><div>${S.setelan.alamat}</div><div>${S.setelan.hp && `HP ${S.setelan.hp}`}</div></div><div><b class="sjjudul">SURAT JALAN</b><table><tbody><tr><td>Nomor</td><td>${s.nomor}</td></tr><tr><td>Tanggal</td><td>${tgl(s.waktu)}</td></tr><tr><td>Nota</td><td>${j.nomor}</td></tr></tbody></table></div></div>
+  <div class="sjatas"><div><small>Dikirim kepada</small><br><b>${s.penerima}</b><div>${s.alamat}</div><div>${s.hp && `HP ${s.hp}`}</div></div><table><tbody><tr><td>Sopir</td><td>${s.sopir || '....................'}</td></tr><tr><td>Kendaraan</td><td>${s.kendaraan || '....................'}</td></tr></tbody></table></div>
+  <table class="sjisi"><thead><tr><th>No</th><th>Nama barang</th><th class="k">Jumlah</th><th>Satuan</th><th>Keterangan</th></tr></thead><tbody>${barang.map((i, x) => h`<tr><td>${x + 1}</td><td>${i.nama}</td><td class="k">${n(i.qty)}</td><td>${i.satuan}</td><td></td></tr>`)}</tbody></table>
+  <div class="sjbawah"><p><b>Jumlah: ${Object.entries(jml).map(([k, v]) => `${n(Math.round(v * 1000) / 1000)} ${k}`).join(', ')}</b>${j.catatan && h`<br>Catatan: ${j.catatan}`}<br>Barang diterima dalam keadaan baik dan jumlahnya sesuai.</p>
+  <div class="ttd"><div>Penerima<span>(..............................)</span></div><div>Sopir<span>(${s.sopir || '..............................'})</span></div><div>Hormat kami<span>(..............................)</span></div></div></div></div>`; };
+/** Ukuran kertas dipasang tepat sebelum mencetak: struk mengikuti printer kasir, surat jalan setengah A4. */
+function cetak(isinya, kelas, kertas = '') {
+  const s = isi($('#struk'), isinya); s.className = kelas;
+  let g = $('#kertas'); if (!g) { g = document.createElement('style'); g.id = 'kertas'; document.head.append(g); }
+  g.textContent = kertas; print();
+}
+const cetakSj = j => cetak(suratJalan(j), 'a5', '@page{size:210mm 148mm;margin:8mm 10mm}');
+const formSj = j => formDialog(j.surat_jalan ? 'Ubah surat jalan' : 'Buat surat jalan', h`<p>Untuk nota ${j.nomor}. Dicetak setengah A4, tanpa harga.</p>${isianSj(j.surat_jalan || { penerima: j.pelanggan, alamat: j.pelanggan_alamat, hp: j.pelanggan_hp })}`,
+  async f => { const r = await api('surat-jalan', { ...f, id: j.id }); lihatNota(r); cetakSj(r); }, 'Simpan dan cetak');
 const nomorWa = s => (s || '').replace(/\D/g, '').replace(/^0/, '62');
 const wa = (hp, teks) => open(`https://wa.me/${nomorWa(hp)}?text=${encodeURIComponent(teks)}`, '_blank', 'noopener');
 /** Kirim lewat Fonnte: nomor dan isi pesan selalu terlihat dulu sebelum tombol Kirim ditekan. */
@@ -271,8 +293,11 @@ async function kirimWa(jenis, id, lalu) {
     async f => { const r = await api('kirim-wa', { jenis, id, nomor: f.nomor }); d.close(); kabar(`Pesan ke ${r.nomor} diterima Fonnte untuk dikirim.`); await segarkan(); await lalu?.(); }, 'Kirim');
 }
 function lihatNota(j) {
-  const d = dialog('Nota ' + j.nomor, h`${struk(j)}<div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan nota</button>`}<button class="t" id="wa">Kirim WA</button><button class="t" id="cetak">Cetak</button><button class="t utama" data-tutup>Selesai</button></div>${j.batal_alasan && h`<p class="merah">Alasan batal: ${j.batal_alasan}</p>`}`);
-  $('#cetak').onclick = () => { const s = isi($('#struk'), struk(j)); s.className = 'k' + (S.setelan.kertas === '58' ? 58 : 80); print(); };
+  const bolehSj = (bisa('kasir') || bisa('nota')) && j.item.some(i => !i.jasa);
+  const d = dialog('Nota ' + j.nomor, h`${struk(j)}<div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan nota</button>`}<button class="t" id="wa">Kirim WA</button>${!j.batal && (j.surat_jalan ? h`<button class="t" id="sjcetak">Cetak surat jalan</button>` : bolehSj && h`<button class="t" id="sjubah">Buat surat jalan</button>`)}<button class="t" id="cetak">Cetak nota</button><button class="t utama" data-tutup>Selesai</button></div>${!j.batal && j.surat_jalan && h`<p class="kecil redup" style="margin-top:10px">Surat jalan ${j.surat_jalan.nomor} untuk ${j.surat_jalan.penerima}. ${bolehSj && h`<button class="tautan" id="sjubah">Ubah</button>`}</p>`}${j.batal_alasan && h`<p class="merah">Alasan batal: ${j.batal_alasan}</p>`}`);
+  $('#cetak').onclick = () => cetak(struk(j), 'k' + (S.setelan.kertas === '58' ? 58 : 80));
+  if ($('#sjcetak', d)) $('#sjcetak', d).onclick = () => cetakSj(j);
+  if ($('#sjubah', d)) $('#sjubah', d).onclick = () => formSj(j);
   $('#wa').onclick = e => S.setelan.fonnte && !j.batal ? aksi(e.target, () => kirimWa('nota', j.id), $('.salah', d)) : wa(j.pelanggan_hp, [S.setelan.toko, `Nota ${j.nomor}, ${tgl(j.waktu)}`, '', ...j.item.map(i => `${i.nama}: ${n(i.qty)} ${i.satuan} x ${n(i.harga)} = ${n(i.jumlah)}`), '', ...(j.diskon ? [`Potongan: ${rp(j.diskon)}`] : []), `Total: ${rp(j.total)}`, ...(j.sisa ? [`Belum dibayar: ${rp(j.sisa)}`] : []), '', S.setelan.kaki].join('\n'));
   if ($('#batal', d)) $('#batal', d).onclick = () => formBatal('piutang', j);
 }

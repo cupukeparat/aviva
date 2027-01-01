@@ -281,6 +281,24 @@ sama(array_column(jatuh_tempo(), 'isi', 'id')[901], 'Bu Contoh: Rp 170.000', 'ba
 simpan_fonnte(['hapus' => 1]);
 sama(token_fonnte(), '', 'token dihapus');
 
+/* ---- surat jalan ---- */
+$jasa = (int) nilai('SELECT s.id FROM satuan_jual s JOIN produk p ON p.id=s.produk_id WHERE p.jasa=1 AND p.aktif=1 LIMIT 1');
+if (!$jasa) { $pj = simpan_produk(['nama' => 'Ongkos kirim uji', 'satuan' => 'kali', 'kategori' => 'Jasa', 'jasa' => 1, 'satuan_jual' => [['nama' => 'kali', 'isi' => 1, 'harga' => 1000]]], $u); q('UPDATE produk SET jasa=1 WHERE id=?', [$pj]); $jasa = (int) nilai('SELECT id FROM satuan_jual WHERE produk_id=?', [$pj]); }
+$brg = (int) nilai('SELECT s.id FROM satuan_jual s JOIN produk p ON p.id=s.produk_id WHERE p.jasa=0 AND p.aktif=1 AND p.stok>=s.isi LIMIT 1');
+$jual = fn(array $item, ?array $sj) => buat_penjualan(['item' => $item, 'uang' => 1000 * count($item), 'metode' => 'tunai', 'surat_jalan' => $sj], $u);
+$b1 = ['satuan_id' => $brg, 'qty' => 0.1, 'harga' => 10000];
+$ns = nota($jual([$b1], ['penerima' => 'Pak Contoh', 'alamat' => 'Jl. Contoh 1', 'sopir' => 'Budi', 'kendaraan' => 'AE 1 X']), false);
+sama([$ns['surat_jalan']['nomor'], $ns['surat_jalan']['penerima'], $ns['surat_jalan']['sopir']], ['SJ-' . date('ymd') . '-001', 'Pak Contoh', 'Budi'], 'surat jalan dibuat bersama nota');
+transaksi(fn() => tulis_surat_jalan($ns['id'], ['penerima' => 'Bu Contoh'], $u));
+sama([nota($ns['id'], false)['surat_jalan']['nomor'], nota($ns['id'], false)['surat_jalan']['penerima'], (int) nilai('SELECT COUNT(*) FROM surat_jalan')], [$ns['surat_jalan']['nomor'], 'Bu Contoh', 1], 'surat jalan diubah, nomornya tetap');
+sama(nota($jual([$b1], null), false)['surat_jalan'], null, 'nota tanpa surat jalan');
+$jn = nilai('SELECT COUNT(*) FROM penjualan');
+tolak(fn() => $jual([$b1], ['penerima' => ' ']), 'nama penerima', 'surat jalan tanpa penerima');
+tolak(fn() => $jual([['satuan_id' => $jasa, 'qty' => 1, 'harga' => 1000]], ['penerima' => 'X']), 'tidak memuat barang', 'surat jalan hanya jasa');
+sama(nilai('SELECT COUNT(*) FROM penjualan'), $jn, 'nota batal tersimpan jika surat jalannya salah');
+batalkan(['arah' => 'piutang', 'id' => $ns['id'], 'alasan' => 'uji'], $u);
+tolak(fn() => tulis_surat_jalan($ns['id'], ['penerima' => 'X'], $u), 'sudah dibatalkan', 'surat jalan untuk nota batal');
+
 /* ---- hak akses menu ---- */
 $kr = fn(?string $m) => menu_pengguna(['peran' => 'kasir', 'menu' => $m]);
 sama($kr(null), ['kasir', 'nota', 'barang', 'pelanggan'], 'karyawan lama tetap memakai menu bawaan');

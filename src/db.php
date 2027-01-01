@@ -185,4 +185,9 @@ CREATE INDEX i_pesan_plg ON pesan_wa(pelanggan_id,jenis);
 SQL, <<<'SQL'
 -- NULL: menu bawaan karyawan
 ALTER TABLE pengguna ADD COLUMN menu TEXT;
+SQL, <<<'SQL'
+CREATE TABLE surat_jalan(
+  id INTEGER PRIMARY KEY, penjualan_id INTEGER NOT NULL UNIQUE REFERENCES penjualan(id) ON DELETE CASCADE, nomor TEXT NOT NULL UNIQUE,
+  waktu TEXT NOT NULL, penerima TEXT NOT NULL, alamat TEXT NOT NULL DEFAULT '', hp TEXT NOT NULL DEFAULT '',
+  sopir TEXT NOT NULL DEFAULT '', kendaraan TEXT NOT NULL DEFAULT '', pengguna_id INTEGER REFERENCES pengguna(id));
 SQL];
