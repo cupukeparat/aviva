@@ -441,6 +441,10 @@ function laporan(array $g): array
     $laba = satu("SELECT COALESCE(SUM(i.jumlah*(1.0*j.total/MAX(j.subtotal,1))-i.modal),0) AS laba,
         COALESCE(SUM(i.jumlah*(1.0*j.total/MAX(j.subtotal,1))),0) AS dasar
         FROM penjualan_item i JOIN penjualan j ON j.id=i.penjualan_id WHERE i.modal IS NOT NULL AND $w", $r);
+    // Nota dari Accurate tidak punya rincian barang, jadi laba kotornya dihitung dari total: penjualan dikurangi pembelian.
+    $lama = satu("SELECT COALESCE(SUM(total),0) AS omzet,
+        (SELECT COALESCE(SUM(total),0) FROM pembelian WHERE impor=1 AND batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?) AS beli
+        FROM penjualan j WHERE j.impor=1 AND $w", [...$r, ...$r]);
     // Nota dari Accurate tidak dihitung di kas karena tanggal bayarnya tidak diketahui.
     $kas = semua("SELECT metode,SUM(jual) AS jual,SUM(piutang) AS piutang,SUM(keluar) AS keluar,SUM(biaya) AS biaya FROM (
         SELECT metode,dibayar AS jual,0 AS piutang,0 AS keluar,0 AS biaya FROM penjualan j WHERE j.impor=0 AND $w
@@ -450,7 +454,8 @@ function laporan(array $g): array
         GROUP BY metode HAVING jual+piutang+keluar+biaya>0 ORDER BY metode", [...$r, ...$r, ...$r, ...$r]);
     $biaya = semua('SELECT kategori AS nama,COUNT(*) AS kali,SUM(jumlah) AS jumlah FROM biaya WHERE waktu BETWEEN ? AND ? GROUP BY kategori ORDER BY jumlah DESC', $r);
     return $ringkas + [
-        'laba' => (int) round((float) $laba['laba']), 'laba_dasar' => (int) round((float) $laba['dasar']), 'kas' => $kas, 'biaya' => $biaya, 'total_biaya' => array_sum(array_column($biaya, 'jumlah')), 'bulanan' => $bulanan,
+        'laba' => (int) round((float) $laba['laba']) + $lama['omzet'] - $lama['beli'], 'laba_baru' => (int) round((float) $laba['laba']), 'laba_dasar' => (int) round((float) $laba['dasar']),
+        'omzet_lama' => $lama['omzet'], 'beli_lama' => $lama['beli'], 'kas' => $kas, 'biaya' => $biaya, 'total_biaya' => array_sum(array_column($biaya, 'jumlah')), 'bulanan' => $bulanan,
         'pembelian' => (int) nilai("SELECT COALESCE(SUM(total),0) FROM pembelian WHERE batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?", $r),
         'deret' => semua("SELECT substr(waktu,1,$len) AS tgl,COUNT(*) AS nota,SUM(total) AS omzet FROM penjualan j WHERE $w GROUP BY 1 ORDER BY 1", $r),
         'produk' => semua("SELECT i.nama,i.satuan,SUM(i.qty) AS qty,SUM(i.jumlah) AS omzet FROM penjualan_item i

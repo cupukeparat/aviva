@@ -122,3 +122,4 @@ dialog{border:1px solid var(--garis);border-radius:16px;padding:20px;width:min(5
 }
 @media(max-width:560px){.tiga{grid-template-columns:minmax(0,1fr);gap:6px}.tiga>div{display:flex;justify-content:space-between;align-items:baseline}h1{font-size:21px}.ikon4,.warna4{gap:10px}.ikon4 a{flex-direction:column;align-items:flex-start;gap:9px;padding:12px}.ikon4 b{font-size:15px}.warna4>div{padding:13px}.warna4 b{font-size:17px}.pokok b{font-size:22px}}
 @media(prefers-reduced-motion:no-preference){.t,.satuan button,.ikon4 a,.grafik i{transition:border-color .12s,opacity .12s,filter .12s}}
+.angka4 b.merah{color:var(--merah)}

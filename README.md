@@ -50,7 +50,8 @@ Di **Pengaturan > Impor dari Accurate**, pilih sekaligus berkas `.xlsx` ini:
 
 Tekan **Periksa berkas** untuk melihat hasilnya dulu, lalu **Simpan data ini**. Impor bisa diulang selama belum ada transaksi di aplikasi, dan selalu mengganti impor sebelumnya.
 
-- Laporan rincian Accurate hanya memuat total per faktur, jadi laba dan barang terlaris baru dihitung untuk nota yang dibuat di aplikasi ini.
+- Laporan rincian Accurate hanya memuat total per faktur, jadi barang terlaris baru dihitung untuk nota yang dibuat di aplikasi ini.
+- Laba kotor: untuk data Accurate = penjualan dikurangi pembelian (stok tidak diperhitungkan, jadi bisa minus); untuk nota baru = penjualan dikurangi modal barang yang terjual.
 - Faktur yang tercatat di dua buku (pelanggan, tanggal, dan nilai sama) dihitung sekali. Yang masih terutang tetap dimasukkan dan ditandai untuk diperiksa.
 - Tagihan terbuka tanpa faktur di rincian dicatat sebagai saldo lama: masuk utang, tidak masuk omzet.
 

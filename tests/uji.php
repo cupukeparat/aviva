@@ -123,6 +123,11 @@ sama($l['laba'], (int) round(810250 * (830000 / 830250) - 102.5 * 7000), 'laba k
 sama(array_column($l['kas'], null, 'metode')['tunai'], ['metode' => 'tunai', 'jual' => 830000, 'piutang' => 100000, 'keluar' => 0, 'biaya' => 0], 'uang masuk');
 sama(laporan(['dari' => '2025-01-01', 'sampai' => '2026-12-31'])['omzet'] - ($hari <= '2026-12-31' ? 830000 : 0), 580000, 'saldo lama tidak masuk omzet');
 
+$lama = laporan(['dari' => '2025-01-01', 'sampai' => '2099-12-31']);
+$beliLama = (int) nilai("SELECT SUM(total) FROM pembelian WHERE impor=1 AND jenis='beli'");
+sama($beliLama > 0, true, 'data uji punya pembelian lama');
+sama([$lama['omzet_lama'], $lama['beli_lama'], $lama['laba']], [580000, $beliLama, 580000 - $beliLama + $l['laba']], 'laba data lama = penjualan dikurangi pembelian, ditambah laba nota baru');
+
 /* ---- biaya ---- */
 $g = ['tanggal' => $hari, 'kategori' => 'Gaji', 'penerima' => 'Karyawan A', 'jumlah' => 1500000, 'metode' => 'transfer', 'klien_id' => 'b1'];
 $b1 = simpan_biaya($g, $u);
