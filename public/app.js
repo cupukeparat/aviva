@@ -573,6 +573,9 @@ function donat(r) {
     <div class="legenda">${atas.map(x => h`<div title="${x.nama}: ${rp(x.v)}"><i style="background:${x.w}"></i><span>${x.nama}</span><b class="angka">${persen(x.v / r.omzet)}</b></div>`)}</div>`;
 }
 let cariStok = '', saringStok = '';
+/** Jumlah terjual dalam satuan terbesar dan satuan dasar, misalnya "12 SAK (600 KG)". */
+const terjual = x => { const p = S.produk.find(p => p.id === x.id); return p ? stokTeks({ ...p, stok: x.qty }) : `${n(x.qty)} ${x.satuan}`; };
+const peringkat = (judul, x, ket, kosongnya) => { const mx = Math.max(1, ...x.map(y => y.omzet)); return h`<section class="kotak"><h2>${judul}</h2>${x.length ? h`<ol class="urut">${x.map(y => h`<li><span class="nm">${y.nama}</span><b class="angka">${rp(y.omzet)}</b><small>${ket(y)}</small><i style="width:${Math.max(0, y.omzet / mx * 100)}%"></i></li>`)}</ol>` : h`<p class="redup">${kosongnya}</p>`}</section>`; };
 async function halDashboard() {
   const m = utama(), t = new Date(), mundur = (d, x) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - x), j = t.getHours();
   const cepat = { 'Hari ini': [t, t], '7 hari': [mundur(t, 6), t], '30 hari': [mundur(t, 29), t], 'Bulan ini': [new Date(t.getFullYear(), t.getMonth(), 1), t] };
@@ -595,6 +598,8 @@ async function halDashboard() {
         <div class="w2"><span class="l">Laba kotor</span><b>${ada ? rp(r.laba) : 'Belum ada'}</b><small>${kl.teks}</small></div>
         <div class="w3"><span class="l">Laba setelah biaya</span><b>${ada ? rp(r.laba - r.total_biaya) : 'Belum ada'}</b><small>${kl.tanpaModal ? 'Belum lengkap, sebagian modal tidak tercatat' : kl.sementara ? 'Sementara, mengikuti laba kotor' : 'Laba kotor dikurangi biaya toko'}</small></div>
         <div class="w4"><span class="l">Transaksi</span><b>${n(r.nota)} nota</b><small>${banding(r.nota, lalu.nota)}</small>${mini('nota')}</div></div>
+      <div class="atas2 rata">${peringkat('Produk paling laku', r.produk.slice(0, 10), x => `${terjual(x)}, ${n(x.nota)} nota`, r.omzet_lama > 0 ? 'Nota dari Accurate tidak memuat rincian barang. Daftar ini terisi dari penjualan yang dicatat di aplikasi ini.' : 'Belum ada penjualan pada tanggal ini.')}
+        ${peringkat('Pelanggan paling banyak pembeliannya', r.pelanggan.filter(x => x.nama !== 'Umum (tanpa nama)').slice(0, 10), x => `${n(x.nota)} nota, ${persen(x.omzet / r.omzet)} dari omzet`, 'Belum ada pembelian pelanggan pada tanggal ini.')}</div>
       <section class="kotak"><div class="kepala" style="margin-bottom:10px"><h2 style="margin:0 auto 0 0">Stok barang <span class="redup">· nilai ${rp(r.nilai_stok)}</span></h2><div class="pilih">${[['', 'Semua', fisik], ['ok', 'Aman', aman], ['utang', 'Menipis', tipis], ['batal', 'Habis', habis]].map(([k, t, x]) => h`<button data-st="${k}">${t} ${n(x.length)}</button>`)}</div><input type="search" id="caristok" placeholder="Cari barang" aria-label="Cari stok barang" style="width:200px" value="${cariStok}"></div><div class="tabel gulung" id="stok"></div></section>
       <section class="kotak"><h2>Penjualan terakhir</h2>${nota.length ? h`<div class="tabel" id="akhir"><table><tbody>${nota.slice(0, 8).map(x => h`<tr class="klik ${x.batal ? 'coret' : ''}" data-id="${x.id}"><td><button class="tautan">${x.pelanggan || 'Umum'}</button><div class="kecil redup">${x.nomor} · ${tgl(x.waktu)} ${jam(x.waktu)}</div></td><td class="k">${n(x.total)}<div>${status(x)}</div></td></tr>`)}</tbody></table></div>` : h`<p class="redup">Belum ada penjualan pada tanggal ini.</p>`}</section>`);
     const gambarStok = () => {
@@ -627,8 +632,8 @@ async function halLaporan() {
       <div class="kolom2">${rincianLaba(r)}<section class="kotak"><h2>Uang masuk dan keluar</h2>${r.kas.length ? h`<div class="tabel"><table><thead><tr><th></th><th class="k">Penjualan</th><th class="k">Cicilan</th><th class="k">Ke pemasok</th><th class="k">Biaya</th></tr></thead><tbody>${r.kas.map(k => h`<tr><td>${METODE[k.metode]}</td><td class="k">${n(k.jual)}</td><td class="k">${n(k.piutang)}</td><td class="k">${n(k.keluar)}</td><td class="k">${n(k.biaya)}</td></tr>`)}</tbody></table></div>` : h`<p class="redup">Hanya menghitung transaksi yang dicatat di aplikasi ini.</p>`}</section>
       <section class="kotak"><h2>Posisi sekarang</h2><div class="jumlah"><span>Utang pelanggan ke toko</span><b class="angka">${rp(r.total_piutang)}</b></div><div class="jumlah"><span>Utang toko ke pemasok</span><b class="angka">${rp(r.total_hutang)}</b></div><div class="jumlah"><span>Nilai stok menurut catatan</span><b class="angka">${rp(r.nilai_stok)}</b></div></section>
       ${daftar('Biaya per jenis', r.biaya, x => h`<tr><td>${x.nama}<div class="kecil redup">${n(x.kali)} kali</div></td><td class="k">${n(x.jumlah)}</td></tr>`)}
-      ${daftar('Barang terlaris', r.produk, x => h`<tr><td>${x.nama}<div class="kecil redup">${n(x.qty)} ${x.satuan}</div></td><td class="k">${n(x.omzet)}</td></tr>`)}
-      ${daftar('Pelanggan terbesar', r.pelanggan, x => h`<tr><td>${x.nama}<div class="kecil redup">${n(x.nota)} nota</div></td><td class="k">${n(x.omzet)}</td></tr>`)}</div>`);
+      ${daftar('Produk paling laku', r.produk, x => h`<tr><td>${x.nama}<div class="kecil redup">${terjual(x)}, ${n(x.nota)} nota</div></td><td class="k">${n(x.omzet)}</td></tr>`)}
+      ${daftar('Pelanggan paling banyak pembeliannya', r.pelanggan, x => h`<tr><td>${x.nama}<div class="kecil redup">${n(x.nota)} nota</div></td><td class="k">${n(x.omzet)}</td></tr>`)}</div>`);
     gr.pasang(m);
     if ($('#stoklama', m)) $('#stoklama', m).onclick = () => formStokLama(r.buku_lama, r.nilai_stok, muat);
     $('#ekspor', m).href = 'api.php?' + new URLSearchParams({ r: 'ekspor', ...R.lap });

@@ -137,6 +137,9 @@ simpan_stok_lama(['stok_awal' => '', 'stok_akhir' => '']);
 sama([buku_lama()['stok_awal'], buku_lama()['stok_akhir']], [null, $akhir], 'nilai stok bisa dikosongkan lagi');
 tolak(fn() => simpan_stok_lama(['stok_awal' => '-5']), 'angka', 'nilai stok bukan angka');
 
+sama([count($l['produk']), $l['produk'][0]['nota'], $l['produk'][0]['qty'] > 0], [count(array_unique(array_column($l['produk'], 'id'))), 1, true], 'produk terlaris satu baris per barang');
+sama((int) array_sum(array_column($l['produk'], 'omzet')), (int) nilai("SELECT SUM(i.jumlah) FROM penjualan_item i JOIN penjualan j ON j.id=i.penjualan_id WHERE j.batal=0 AND j.impor=0"), 'nilai produk terlaris tanpa nota batal');
+
 /* ---- biaya ---- */
 $g = ['tanggal' => $hari, 'kategori' => 'Gaji', 'penerima' => 'Karyawan A', 'jumlah' => 1500000, 'metode' => 'transfer', 'klien_id' => 'b1'];
 $b1 = simpan_biaya($g, $u);

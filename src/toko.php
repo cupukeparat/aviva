@@ -535,8 +535,8 @@ function laporan(array $g): array
         'omzet_lama' => $lama['omzet'], 'beli_lama' => $lama['beli'], 'kas' => $kas, 'biaya' => $biaya, 'total_biaya' => array_sum(array_column($biaya, 'jumlah')), 'bulanan' => $bulanan,
         'pembelian' => (int) nilai("SELECT COALESCE(SUM(total),0) FROM pembelian WHERE batal=0 AND jenis='beli' AND waktu BETWEEN ? AND ?", $r),
         'deret' => semua("SELECT substr(waktu,1,$len) AS tgl,COUNT(*) AS nota,SUM(total) AS omzet FROM penjualan j WHERE $w GROUP BY 1 ORDER BY 1", $r),
-        'produk' => semua("SELECT i.nama,i.satuan,SUM(i.qty) AS qty,SUM(i.jumlah) AS omzet FROM penjualan_item i
-            JOIN penjualan j ON j.id=i.penjualan_id WHERE $w GROUP BY i.nama,i.satuan ORDER BY omzet DESC LIMIT 20", $r),
+        'produk' => semua("SELECT p.id,p.nama,p.satuan,ROUND(SUM(i.qty*i.isi),3) AS qty,SUM(i.jumlah) AS omzet,COUNT(DISTINCT j.id) AS nota FROM penjualan_item i
+            JOIN penjualan j ON j.id=i.penjualan_id JOIN produk p ON p.id=i.produk_id WHERE $w GROUP BY p.id ORDER BY omzet DESC LIMIT 20", $r),
         'pelanggan' => semua("SELECT COALESCE(g.nama,'Umum (tanpa nama)') AS nama,COUNT(*) AS nota,SUM(j.total) AS omzet FROM penjualan j
             LEFT JOIN pelanggan g ON g.id=j.pelanggan_id WHERE $w GROUP BY j.pelanggan_id ORDER BY omzet DESC LIMIT 20", $r),
         'total_piutang' => (int) nilai('SELECT COALESCE(SUM(sisa),0) FROM penjualan WHERE batal=0'),
