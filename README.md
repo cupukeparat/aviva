@@ -1,0 +1,48 @@
+# Kasir Aviva Putra Ndeso
+
+Aplikasi penjualan toko pakan ternak: kasir, stok, utang pelanggan, pembelian, utang ke pemasok, dan laporan. Berjalan di browser komputer maupun HP.
+
+Dibuat dengan PHP dan SQLite tanpa pustaka tambahan, jadi bisa dipasang di hosting biasa atau di satu komputer toko.
+
+## Kebutuhan
+
+PHP 8.1 atau lebih baru dengan ekstensi `pdo_sqlite`, `mbstring`, `zip`, dan `simplexml`.
+
+## Mencoba di komputer sendiri
+
+```sh
+php -S 0.0.0.0:8080 -t public
+```
+
+Buka `http://localhost:8080`. Perangkat lain di jaringan yang sama bisa membuka `http://<alamat-IP-komputer>:8080`.
+
+## Memasang di hosting
+
+1. Unggah seluruh isi repo ke hosting.
+2. Arahkan document root domain ke folder `public`. Di Apache/cPanel, `.htaccess` sudah mengarahkannya jika document root tidak bisa diubah. Di Nginx, document root **wajib** ke `public`, karena folder `data` tidak boleh bisa diunduh.
+3. Pastikan folder `data` bisa ditulis oleh PHP.
+4. Pakai HTTPS.
+5. Segera buka alamatnya dan buat akun admin. Orang pertama yang membuka aplikasi baru akan menjadi admin.
+
+## Mengimpor dari Accurate
+
+Di **Pengaturan > Impor dari Accurate**, pilih sekaligus berkas `.xlsx` ini:
+
+- Daftar Barang, Daftar Pelanggan, Daftar Pemasok (wajib)
+- Rincian Penjualan per Pelanggan dan Rincian Pembelian per Pemasok (boleh lebih dari satu)
+
+Tekan **Periksa berkas** untuk melihat hasilnya dulu, lalu **Simpan data ini**. Impor bisa diulang selama belum ada transaksi di aplikasi, dan selalu mengganti impor sebelumnya.
+
+- Laporan rincian Accurate hanya memuat total per faktur, jadi laba dan barang terlaris baru dihitung untuk nota yang dibuat di aplikasi ini.
+- Faktur yang tercatat di dua buku (pelanggan, tanggal, dan nilai sama) dihitung sekali. Yang masih terutang tetap dimasukkan dan ditandai untuk diperiksa.
+- Tagihan terbuka tanpa faktur di rincian dicatat sebagai saldo lama: masuk utang, tidak masuk omzet.
+
+## Data toko
+
+Semua data ada di `data/aviva.sqlite` dan **tidak pernah ikut ke GitHub**. Unduh cadangan rutin lewat **Pengaturan > Cadangan data**. Untuk memulihkan, matikan aplikasi, pindahkan semua berkas `data/aviva.sqlite*` ke tempat lain, lalu salin berkas cadangan menjadi `data/aviva.sqlite`.
+
+## Uji
+
+```sh
+php tests/uji.php
+```

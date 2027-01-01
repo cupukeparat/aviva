@@ -1,0 +1,188 @@
+<?php
+declare(strict_types=1);
+date_default_timezone_set('Asia/Jakarta');
+ini_set('display_errors', '0');
+require __DIR__ . '/../src/db.php';
+require __DIR__ . '/../src/toko.php';
+require __DIR__ . '/../src/impor.php';
+
+function kirim(mixed $d, int $kode = 200): never
+{
+    http_response_code($kode);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    exit;
+}
+
+function mulai_sesi(): void
+{
+    $dir = folder_data() . '/sesi';
+    if (!is_dir($dir)) mkdir($dir, 0700, true);
+    session_save_path($dir);
+    ini_set('session.gc_maxlifetime', '43200');
+    ini_set('session.gc_probability', '1');
+    ini_set('session.use_strict_mode', '1');
+    session_name('aviva');
+    $https = ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => $https]);
+}
+
+function masuk(array $d): array
+{
+    $u = teks($d, 'username', 60);
+    $kunci = mb_strtolower($u) . '|' . ($_SERVER['REMOTE_ADDR'] ?? '');
+    q('DELETE FROM login_gagal WHERE waktu<?', [time() - 900]);
+    if (nilai('SELECT COUNT(*) FROM login_gagal WHERE kunci=?', [$kunci]) >= 8) throw new Galat('Terlalu banyak percobaan. Coba lagi 15 menit lagi.');
+    $p = satu('SELECT * FROM pengguna WHERE username=? AND aktif=1', [$u]);
+    $sandi = is_string($d['sandi'] ?? null) ? $d['sandi'] : '';
+    if (!$p || !password_verify($sandi, $p['sandi'])) {
+        q('INSERT INTO login_gagal VALUES(?,?)', [$kunci, time()]);
+        throw new Galat('Nama pengguna atau kata sandi salah.');
+    }
+    q('DELETE FROM login_gagal WHERE kunci=?', [$kunci]);
+    session_regenerate_id(true);
+    $_SESSION['id'] = $p['id'];
+    $_SESSION['cap'] = md5($p['sandi']);
+    return ['ok' => true];
+}
+
+function simpan_pengguna(array $d, int $saya): int
+{
+    $id = (int) ($d['id'] ?? 0);
+    $nama = teks($d, 'nama', 60);
+    $u = teks($d, 'username', 60);
+    $sandi = is_string($d['sandi'] ?? null) ? $d['sandi'] : '';
+    $peran = ($d['peran'] ?? '') === 'admin' ? 'admin' : 'kasir';
+    $aktif = empty($d['aktif']) ? 0 : 1;
+    if ($nama === '' || $u === '') throw new Galat('Nama dan nama pengguna wajib diisi.');
+    if ((!$id || $sandi !== '') && mb_strlen($sandi) < 8) throw new Galat('Kata sandi minimal 8 huruf atau angka.');
+    if (nilai('SELECT 1 FROM pengguna WHERE username=? AND id<>?', [$u, $id])) throw new Galat('Nama pengguna sudah dipakai.');
+    if ($id && $id === $saya && ($peran !== 'admin' || !$aktif)) throw new Galat('Anda tidak bisa menonaktifkan akun admin Anda sendiri.');
+    if (!$id) return sisip('INSERT INTO pengguna(nama,username,sandi,peran) VALUES(?,?,?,?)', [$nama, $u, password_hash($sandi, PASSWORD_DEFAULT), $peran]);
+    q('UPDATE pengguna SET nama=?,username=?,peran=?,aktif=? WHERE id=?', [$nama, $u, $peran, $aktif, $id]);
+    if ($sandi !== '') {
+        $hash = password_hash($sandi, PASSWORD_DEFAULT);
+        q('UPDATE pengguna SET sandi=? WHERE id=?', [$hash, $id]);
+        if ($id === $saya) $_SESSION['cap'] = md5($hash);
+    }
+    return $id;
+}
+
+function ekspor(array $g): never
+{
+    $r = rentang($g);
+    header('Content-Type: text/csv; charset=utf-8');
+    header("Content-Disposition: attachment; filename=\"penjualan-{$g['dari']}-sd-{$g['sampai']}.csv\"");
+    $f = fopen('php://output', 'w');
+    fwrite($f, "\xEF\xBB\xBF");
+    fputcsv($f, ['Tanggal', 'Nomor', 'Pelanggan', 'Produk', 'Satuan', 'Qty', 'Harga', 'Jumlah', 'Modal', 'Diskon nota', 'Total nota', 'Dibayar nota', 'Metode', 'Status'], ';', '"', '');
+    // Awali teks berbahaya dengan tanda petik supaya tidak dijalankan Excel sebagai rumus.
+    $aman = fn($v) => is_string($v) && preg_match('/^[=+\-@\t\r]/', $v) && $v !== '-' ? "'" . $v : $v;
+    $sebelum = null;
+    foreach (q('SELECT j.waktu,j.nomor,g.nama AS plg,i.nama,i.satuan,i.qty,i.harga,i.jumlah,i.modal,j.diskon,j.total,j.dibayar,j.metode,j.batal
+        FROM penjualan j LEFT JOIN penjualan_item i ON i.penjualan_id=j.id LEFT JOIN pelanggan g ON g.id=j.pelanggan_id
+        WHERE j.jenis=\'jual\' AND j.waktu BETWEEN ? AND ? ORDER BY j.waktu,j.id,i.id', $r) as $b) {
+        $b['qty'] = str_replace('.', ',', (string) $b['qty']);
+        $b['batal'] = $b['batal'] ? 'BATAL' : '';
+        // Angka tingkat nota hanya di baris pertama, supaya bisa langsung dijumlah.
+        if ($b['nomor'] === $sebelum) $b['diskon'] = $b['total'] = $b['dibayar'] = '';
+        $sebelum = $b['nomor'];
+        fputcsv($f, array_map($aman, array_values($b)), ';', '"', '');
+    }
+    exit;
+}
+
+function cadangan(): never
+{
+    $t = folder_data() . '/cadangan-' . bin2hex(random_bytes(6)) . '.sqlite';
+    db()->exec('VACUUM INTO ' . db()->quote($t));
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="cadangan-aviva-' . date('Y-m-d-Hi') . '.sqlite"');
+    header('Content-Length: ' . filesize($t));
+    readfile($t);
+    unlink($t);
+    exit;
+}
+
+try {
+    mulai_sesi();
+    $r = is_string($_GET['r'] ?? null) ? $_GET['r'] : '';
+    $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+    $d = [];
+    if ($post) {
+        // Header khusus tidak bisa dikirim situs lain: penangkal CSRF.
+        if (($_SERVER['HTTP_X_AVIVA'] ?? '') !== '1') kirim(['galat' => 'Permintaan ditolak.'], 403);
+        $d = $r === 'impor' ? $_POST : json_decode((string) file_get_contents('php://input'), true);
+        if (!is_array($d)) throw new Galat('Data tidak terbaca. Jika sedang mengunggah, mungkin berkasnya terlalu besar.');
+    }
+    $baru = !nilai('SELECT 1 FROM pengguna LIMIT 1');
+    if ($post && $r === 'pasang') {
+        transaksi(function () use ($d) {
+            if (nilai('SELECT 1 FROM pengguna LIMIT 1')) throw new Galat('Aplikasi sudah dipasang. Silakan masuk.');
+            simpan_pengguna(['peran' => 'admin', 'aktif' => 1, 'id' => 0] + $d, 0);
+        });
+        kirim(masuk($d));
+    }
+    if ($post && $r === 'masuk') kirim(masuk($d));
+    if ($post && $r === 'keluar') { $_SESSION = []; session_destroy(); kirim(['ok' => true]); }
+
+    $saya = satu('SELECT * FROM pengguna WHERE id=? AND aktif=1', [(int) ($_SESSION['id'] ?? 0)]);
+    if ($saya && ($_SESSION['cap'] ?? '') !== md5($saya['sandi'])) $saya = null;
+    session_write_close();
+    if (!$saya) kirim(['galat' => 'Silakan masuk.', 'baru' => $baru], 401);
+    $uid = $saya['id'];
+    $admin = $saya['peran'] === 'admin';
+    $id = (int) ($_GET['id'] ?? 0);
+
+    $umum = [
+        'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran']],
+            'setelan' => setelan(), 'produk' => daftar_produk($admin), 'pelanggan' => daftar_pihak('piutang')]
+            + ($admin ? ['pemasok' => daftar_pihak('hutang')] : []),
+        'GET nota' => fn() => nota($id, $admin),
+        'GET daftar-nota' => function () {
+            $cari = '%' . addcslashes(teks($_GET, 'cari', 60), '%_\\') . '%';
+            return semua("SELECT j.id,j.nomor,j.waktu,j.total,j.sisa,j.metode,j.batal,j.impor,g.nama AS pelanggan FROM penjualan j
+                LEFT JOIN pelanggan g ON g.id=j.pelanggan_id WHERE j.jenis='jual' AND j.waktu BETWEEN ? AND ?
+                AND (j.nomor LIKE ? ESCAPE '\\' OR COALESCE(g.nama,'') LIKE ? ESCAPE '\\') ORDER BY j.waktu DESC,j.id DESC LIMIT 300", [...rentang($_GET), $cari, $cari]);
+        },
+        'GET pihak' => fn() => ($_GET['arah'] ?? '') === 'piutang' || $admin ? detail_pihak($_GET) : throw new Galat('Hanya admin yang bisa membuka pemasok.'),
+        'GET harga-terakhir' => fn() => harga_terakhir($id),
+        'POST jual' => fn() => nota(buat_penjualan($d, $uid), $admin),
+        'POST pihak' => fn() => ['id' => simpan_pihak($d, $admin)],
+        'POST bayar' => fn() => bayar_utang($d, $uid, $admin),
+    ];
+    $khusus = [
+        'GET laporan' => fn() => laporan($_GET),
+        'GET ekspor' => fn() => ekspor($_GET),
+        'GET cadangan' => fn() => cadangan(),
+        'GET pengguna' => fn() => semua('SELECT id,nama,username,peran,aktif FROM pengguna ORDER BY nama'),
+        'GET daftar-beli' => fn() => semua("SELECT b.id,b.nomor,b.faktur,b.waktu,b.total,b.sisa,b.batal,b.impor,g.nama AS pemasok FROM pembelian b
+            JOIN pemasok g ON g.id=b.pemasok_id WHERE b.jenis='beli' AND b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC LIMIT 300", rentang($_GET)),
+        'GET beli' => fn() => faktur_beli($id),
+        'GET mutasi' => fn() => semua('SELECT m.*,u.nama AS oleh FROM mutasi m LEFT JOIN pengguna u ON u.id=m.pengguna_id WHERE produk_id=? ORDER BY m.id DESC LIMIT 100', [$id]),
+        'POST produk' => fn() => ['id' => simpan_produk($d, $uid)],
+        'POST hapus-produk' => fn() => q('UPDATE produk SET aktif=0,kode=NULL WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,
+        'POST hapus-pihak' => fn() => hapus_pihak($d),
+        'POST hapus-bayar' => fn() => hapus_bayar((int) ($d['id'] ?? 0)),
+        'POST beli' => fn() => faktur_beli(buat_pembelian($d, $uid)),
+        'POST stok' => fn() => ubah_stok($d, $uid),
+        'POST batal' => fn() => batalkan($d, $uid),
+        'POST pengguna' => fn() => ['id' => simpan_pengguna($d, $uid)],
+        'POST setelan' => function () use ($d) {
+            if (teks($d, 'toko') === '') throw new Galat('Nama toko wajib diisi.');
+            foreach (['toko', 'alamat', 'hp', 'kaki', 'stok_minus', 'kertas'] as $k) q('UPDATE setelan SET nilai=? WHERE kunci=?', [teks($d, $k), $k]);
+        },
+        'POST impor' => fn() => impor_unggahan($_FILES['berkas'] ?? [], !empty($d['simpan']), $uid),
+    ];
+    $k = ($post ? 'POST ' : 'GET ') . $r;
+    if (isset($khusus[$k]) && !$admin) kirim(['galat' => 'Hanya admin yang bisa membuka bagian ini.'], 403);
+    $f = $umum[$k] ?? $khusus[$k] ?? kirim(['galat' => 'Alamat tidak ditemukan.'], 404);
+    kirim($f() ?? ['ok' => true]);
+} catch (Galat $e) {
+    kirim(['galat' => $e->getMessage()], 422);
+} catch (Throwable $e) {
+    error_log((string) $e);
+    kirim(['galat' => 'Terjadi kesalahan di server. Data belum tersimpan, silakan coba lagi.'], 500);
+}

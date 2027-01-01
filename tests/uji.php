@@ -1,0 +1,128 @@
+<?php
+// Jalankan: php tests/uji.php   (memakai basis data sementara dan data rekaan)
+declare(strict_types=1);
+date_default_timezone_set('Asia/Jakarta');
+$tmp = sys_get_temp_dir() . '/aviva-uji-' . getmypid();
+mkdir($tmp);
+putenv("AVIVA_DATA=$tmp");
+foreach (['db', 'toko', 'impor'] as $f) require __DIR__ . "/../src/$f.php";
+register_shutdown_function(function () use ($tmp) { array_map('unlink', glob("$tmp/*")); rmdir($tmp); });
+$ok = $gagal = 0;
+function sama(mixed $a, mixed $b, string $ket): void
+{
+    global $ok, $gagal;
+    if ($a == $b) { $ok++; return; }
+    $gagal++;
+    echo "GAGAL: $ket\n  dapat " . json_encode($a) . ', seharusnya ' . json_encode($b) . "\n";
+}
+function tolak(callable $f, string $pesan, string $ket): void
+{
+    try { $f(); sama('diterima', 'ditolak', $ket); } catch (Galat $e) { sama(str_contains($e->getMessage(), $pesan), true, "$ket: " . $e->getMessage()); }
+}
+/** Lembar Excel kecil; $r = [[kolom => isi], ...] */
+function xlsx(string $nama, array $r): string
+{
+    global $tmp;
+    $x = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+    foreach ($r as $i => $b) {
+        $x .= '<row r="' . ($i + 1) . '">';
+        foreach ($b as $k => $v) {
+            $kol = ($k > 25 ? chr(64 + intdiv($k, 26)) : '') . chr(65 + $k % 26) . ($i + 1);
+            $x .= is_string($v) ? "<c r=\"$kol\" t=\"inlineStr\"><is><r><t>" . htmlspecialchars($v) . '</t></r></is></c>' : "<c r=\"$kol\"><v>$v</v></c>";
+        }
+        $x .= '</row>';
+    }
+    $z = new ZipArchive();
+    $z->open("$tmp/$nama.xlsx", ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    $z->addFromString('xl/worksheets/sheet1.xml', $x . '</sheetData></worksheet>');
+    $z->close();
+    return "$tmp/$nama.xlsx";
+}
+
+$u = sisip("INSERT INTO pengguna(nama,username,sandi,peran) VALUES('Uji','uji','x','admin')");
+
+/* ---- impor ---- */
+$jb = ['Kategori Barang', 'Kode Barang', 'Nama Barang', 'Satuan', 'Satuan #2', 'Rasio Satuan #2', 'Def. Hrg. Jual Satuan #1', 'Def. Hrg. Jual Satuan #2', 'Satuan Beli', 'Harga Beli', 'Batas Minimum Stok', 'Kuantitas Saldo Awal', 'Satuan Saldo Awal', 'Nilai Satuan'];
+$jo = fn($id) => [$id, 'Nama', 'Handphone', 'No. Telp. Bisnis', 'Alamat Penagihan', 'Saldo awal', 'Saldo awal per tanggal', 'No. Faktur Saldo'];
+$rinci = fn($judul, $r) => [[1 => $judul], [3 => 'Nomor #', 5 => 'Tanggal', 7 => 'Keterangan', 9 => 'Nilai (Prime)'], ...$r, [9 => array_sum(array_map(fn($b) => isset($b[3]) ? $b[9] ?? 0 : 0, $r))]];
+$berkas = [
+    'barang' => xlsx('barang', [$jb,
+        ['A', '1', 'PAKAN A', 'KG', 'SAK', '50', '0', '400000', 'SAK', '350000', '100', '1000', 'KG', '7000'],
+        ['A', '2', 'PAKAN B', 'KG', 'SAK', '50', '8000', '390000', 'KG', '7000', '0', '100', 'KG', '500'],
+        ['B', '3', 'ONGKIR', 'RIT', '', '', '0', '', 'RIT', '0', '0', '0', 'RIT', '0']]),
+    'pelanggan' => xlsx('pelanggan', [$jo('ID Pelanggan'),
+        ['C1', 'BUDI', '', '', 'DESA X', '300000', '05/01/2026', 'SI.1'], ['C1', 'BUDI', '', '', '', '50000', '01/12/2025', 'SI.0'], ['C2', 'SARI', '081', '', '', '', '', '']]),
+    'pemasok' => xlsx('pemasok', [$jo('ID Pemasok'), ['V1', 'PABRIK', '', '', '', '900000', '02/01/2026', 'PI.1']]),
+    'lama' => xlsx('lama', $rinci('Rincian Penjualan per Pelanggan', [[2 => 'BUDI'], [3 => 'SI.1', 5 => 46027, 9 => 300000], [3 => 'Nomor #', 5 => 'Tanggal'], [3 => 'SI.2', 5 => 46028, 9 => 200000], [2 => 'SARI'], [3 => 'SI.3', 5 => 46029, 9 => 70000]])),
+    'baru' => xlsx('baru', $rinci('Rincian Penjualan per Pelanggan', [[2 => 'BUDI'], [3 => 'SI.1', 5 => 46027, 7 => 'Saldo Awal pelanggan BUDI', 9 => 0], [2 => 'SARI'], [3 => 'SI.2', 5 => 46029, 9 => 70000], [3 => 'SI.9', 5 => 46030, 9 => 10000]])),
+    'beli' => xlsx('beli', $rinci('Rincian Pembelian per Pemasok', [[2 => 'PABRIK'], [3 => 'PI.1', 5 => 46024, 9 => 900000]])),
+];
+$r = impor_accurate($berkas, false, $u);
+sama(nilai('SELECT COUNT(*) FROM produk'), 0, 'periksa tidak menyimpan apa pun');
+$r = impor_accurate($berkas, true, $u);
+$r = impor_accurate($berkas, true, $u);
+sama([$r['penjualan']['faktur'], $r['penjualan']['nilai'], $r['penjualan']['dobel']['nilai']], [4, 580000, 70000], 'faktur digabung, yang dobel dilewati, impor ulang tidak menumpuk');
+sama([$r['penjualan']['sisa'], $r['penjualan']['nilai_saldo_lama']], [300000, 50000], 'tagihan terbuka dipasang ke fakturnya');
+sama(nilai("SELECT COUNT(*) FROM penjualan WHERE nomor='SI.2/2'"), 1, 'nomor sama dari dua buku dibedakan');
+sama(array_column(daftar_pihak('piutang'), 'utang', 'nama'), ['BUDI' => 350000, 'SARI' => 0], 'utang per pelanggan');
+sama(array_column(semua('SELECT nama,modal FROM produk'), 'modal', 'nama'), ['PAKAN A' => 7000, 'PAKAN B' => 7000, 'ONGKIR' => 0], 'modal tidak wajar diganti harga beli');
+sama(nilai("SELECT waktu FROM penjualan WHERE nomor='SI.1'"), '2026-01-05 00:00:00', 'tanggal Excel');
+
+/* ---- penjualan ---- */
+$P = array_column(daftar_produk(true), null, 'nama');
+$sak = $P['PAKAN A']['satuan_jual'][0]['id'];
+$kg = $P['PAKAN A']['satuan_jual'][1]['id'];
+$ong = $P['ONGKIR']['satuan_jual'][0]['id'];
+$budi = nilai("SELECT id FROM pelanggan WHERE nama='BUDI'");
+$stok = fn() => nilai("SELECT stok FROM produk WHERE nama='PAKAN A'");
+$utang = fn() => detail_pihak(['arah' => 'piutang', 'id' => $budi])['utang'];
+$d = ['klien_id' => 'a', 'item' => [['satuan_id' => $sak, 'qty' => 2, 'harga' => 395000], ['satuan_id' => $kg, 'qty' => 2.5, 'harga' => 8100], ['satuan_id' => $ong, 'qty' => 1, 'harga' => 20000]], 'diskon' => 250, 'uang' => 900000];
+$id = buat_penjualan($d, $u);
+$j = nota($id, true);
+sama([$j['total'], $j['dibayar'], $j['sisa'], $stok()], [830000, 830000, 0, 897.5], 'total, pembayaran, dan stok');
+sama(buat_penjualan($d, $u), $id, 'kiriman dobel mengembalikan nota yang sama');
+sama($stok(), 897.5, 'kiriman dobel tidak memotong stok lagi');
+sama(isset(nota($id, false)['item'][0]['modal']), false, 'kasir tidak melihat modal');
+$satu = fn($x) => ['item' => [['satuan_id' => $sak, 'qty' => 1, 'harga' => 395000]]] + $x;
+tolak(fn() => buat_penjualan($satu(['uang' => 1]), $u), 'Uang kurang', 'utang tanpa nama');
+tolak(fn() => buat_penjualan(['item' => [['satuan_id' => $sak, 'qty' => 17, 'harga' => 1], ['satuan_id' => $kg, 'qty' => 60, 'harga' => 1]], 'uang' => 1e6], $u), 'tidak cukup', 'stok lintas satuan');
+tolak(fn() => buat_penjualan(['item' => [['satuan_id' => $sak, 'qty' => -1, 'harga' => 1]], 'uang' => 1], $u), 'lebih dari nol', 'jumlah minus');
+tolak(fn() => buat_penjualan(['item' => [['satuan_id' => $sak, 'qty' => 1, 'harga' => 0]]], $u), 'belum diisi', 'harga kosong');
+$hutang = buat_penjualan($satu(['uang' => 95000, 'pelanggan_id' => $budi]), $u);
+sama($utang(), 650000, 'sisa nota menjadi utang');
+sama(harga_terakhir($budi)[0]['harga'], 395000, 'harga terakhir pelanggan');
+
+/* ---- pembayaran ---- */
+tolak(fn() => bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 650001], $u, false), 'melebihi', 'bayar berlebih');
+bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 100000], $u, false);
+sama(nilai("SELECT sisa FROM penjualan WHERE nomor='SI.0'") . '/' . nilai("SELECT sisa FROM penjualan WHERE nomor='SI.1'"), '0/250000', 'cicilan menutup nota terlama dulu');
+bayar_utang(['arah' => 'piutang', 'pihak_id' => $budi, 'jumlah' => 50000, 'dok_id' => $hutang], $u, false);
+sama([nota($hutang, true)['sisa'], $utang()], [250000, 500000], 'cicilan ke nota tertentu');
+tolak(fn() => batalkan(['arah' => 'piutang', 'id' => $hutang, 'alasan' => 'x'], $u), 'cicilan', 'batal nota bercicilan');
+hapus_bayar((int) nilai('SELECT MAX(id) FROM bayar'));
+batalkan(['arah' => 'piutang', 'id' => $hutang, 'alasan' => 'salah'], $u);
+sama([$utang(), $stok()], [250000, 897.5], 'batal mengembalikan stok dan utang');
+tolak(fn() => bayar_utang(['arah' => 'hutang', 'pihak_id' => 1, 'jumlah' => 1], $u, false), 'admin', 'kasir membayar pemasok');
+
+/* ---- pembelian ---- */
+$pms = nilai('SELECT id FROM pemasok');
+$b = buat_pembelian(['pemasok_id' => $pms, 'dibayar' => 100000, 'item' => [['satuan_id' => $sak, 'qty' => 2.05, 'harga' => 400000]]], $u);
+sama([$stok(), round(nilai("SELECT modal FROM produk WHERE nama='PAKAN A'"), 2)], [1000, 7102.5], 'pembelian menambah stok dan merata-rata modal');
+sama(daftar_pihak('hutang')[0]['utang'], 1620000, 'hutang ke pemasok');
+batalkan(['arah' => 'hutang', 'id' => $b, 'alasan' => 'salah'], $u);
+sama([$stok(), round(nilai("SELECT modal FROM produk WHERE nama='PAKAN A'"), 2), daftar_pihak('hutang')[0]['utang']], [897.5, 7000, 900000], 'batal pembelian kembali seperti semula');
+ubah_stok(['produk_id' => $P['PAKAN A']['id'], 'jenis' => 'opname', 'qty' => 10, 'isi' => 50], $u);
+sama($stok(), 500, 'hitung fisik');
+sama(nilai("SELECT SUM(qty) FROM mutasi WHERE produk_id=?", [$P['PAKAN A']['id']]), 500, 'jumlah mutasi sama dengan stok');
+
+/* ---- laporan ---- */
+$hari = date('Y-m-d');
+$l = laporan(['dari' => $hari, 'sampai' => $hari]);
+sama([$l['nota'], $l['omzet']], [1, 830000], 'omzet tidak memuat nota batal');
+sama($l['laba'], (int) round(810250 * (830000 / 830250) - 102.5 * 7000), 'laba kotor setelah potongan');
+sama(array_column($l['kas'], null, 'metode')['tunai'], ['metode' => 'tunai', 'jual' => 830000, 'piutang' => 100000, 'keluar' => 0], 'uang masuk');
+sama(laporan(['dari' => '2025-01-01', 'sampai' => '2026-12-31'])['omzet'] - ($hari <= '2026-12-31' ? 830000 : 0), 580000, 'saldo lama tidak masuk omzet');
+tolak(fn() => impor_accurate($berkas, true, $u), 'Sudah ada transaksi', 'impor tidak menimpa transaksi');
+
+echo "$ok lolos, $gagal gagal\n";
+exit($gagal ? 1 : 0);

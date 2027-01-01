@@ -1,0 +1,7 @@
+# Data toko tidak boleh masuk GitHub
+data/*
+!data/.htaccess
+*.sqlite
+*.sqlite-*
+/impor/
+.DS_Store
