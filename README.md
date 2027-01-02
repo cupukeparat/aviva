@@ -70,6 +70,10 @@ Folder `hermes/aviva-pajak` berisi petunjuk kerja untuk Hermes Agent: membaca fa
 
 Menu Scan struk menerima foto struk, lalu penjaga yang sama meminta Hermes membacanya (tanpa terminal, berkas, atau web). Hasilnya hanya mengisi formulir; baru menjadi biaya setelah disetujui pengguna yang diberi menu itu. Fotonya disimpan di basis data sebagai dokumen pendukung biaya. Gaji tidak bisa dicatat lewat struk. Foto dikirim ke penyedia AI yang dipakai Hermes.
 
+### Log AI
+
+Menu Log AI (khusus admin) menampilkan tiap pekerjaan Hermes, jumlah tokennya, dan sisa jatah langganan. Penjaga membacanya dari `~/.hermes/state.db` dan `hermes usage --json`. Yang dikirim hanya waktu, hasil, ringkasan, dan angka token; kunci serta deretan acak panjang disamarkan.
+
 ## Data toko
 
 Semua data ada di `data/aviva.sqlite` dan **tidak pernah ikut ke GitHub**. Unduh cadangan rutin lewat **Pengaturan > Cadangan data**. Untuk memulihkan, matikan aplikasi, pindahkan semua berkas `data/aviva.sqlite*` ke tempat lain, lalu salin berkas cadangan menjadi `data/aviva.sqlite`.

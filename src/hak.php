@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /* Hak akses menu. Admin selalu membuka semua menu; karyawan hanya yang dicentang admin. */
 
-/** Pengaturan tidak bisa dibagikan: di situ ada pengguna, token, dan cadangan data. */
+/** Log AI dan Pengaturan tidak bisa dibagikan: di situ ada catatan kerja AI, pengguna, token, dan cadangan data. */
 const MENU = ['dashboard', 'kasir', 'nota', 'barang', 'opname', 'pelanggan', 'pembelian', 'pajak', 'pemasok', 'pegawai', 'biaya', 'struk', 'laporan'];
 const MENU_BAWAAN = ['kasir', 'nota', 'barang', 'pelanggan'];
 
@@ -57,7 +57,7 @@ const HAK = [
 /** @return string[] menu yang boleh dibuka; menu kosong (NULL) berarti belum diatur, jadi memakai bawaan */
 function menu_pengguna(array $p): array
 {
-    if ($p['peran'] === 'admin') return [...MENU, 'pengaturan'];
+    if ($p['peran'] === 'admin') return [...MENU, 'log', 'pengaturan'];
     return $p['menu'] === null ? MENU_BAWAAN : array_values(array_intersect(MENU, explode(',', $p['menu'])));
 }
 

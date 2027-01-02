@@ -229,4 +229,11 @@ CREATE TABLE struk(
   biaya_id INTEGER REFERENCES biaya(id) ON DELETE SET NULL, putus_oleh INTEGER REFERENCES pengguna(id), putus_waktu TEXT);
 CREATE INDEX i_struk_status ON struk(status);
 CREATE INDEX i_struk_biaya ON struk(biaya_id);
+SQL, <<<'SQL'
+-- satu baris per pekerjaan AI di server Hermes, dikirim penjaga; kunci = sidik sesi Hermes
+CREATE TABLE agen_log(
+  id INTEGER PRIMARY KEY, kunci TEXT NOT NULL UNIQUE, jenis TEXT NOT NULL, waktu TEXT NOT NULL, lama INTEGER NOT NULL DEFAULT 0,
+  ok INTEGER NOT NULL, pesan TEXT NOT NULL DEFAULT '', rincian TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+  masuk INTEGER NOT NULL DEFAULT 0, keluar INTEGER NOT NULL DEFAULT 0, cache INTEGER NOT NULL DEFAULT 0, panggilan INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX i_agen_log ON agen_log(waktu);
 SQL];

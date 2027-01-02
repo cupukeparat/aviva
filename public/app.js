@@ -83,6 +83,7 @@ const IKON = {
   pelanggan: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7.5 17.5c.8-2 2.5-3 4.5-3s3.7 1 4.5 3"/>',
   pembelian: '<path d="M2 6h12v10H2zM14 9h4l4 4v3h-8z"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   pemasok: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/>',
+  log: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12.500 15H17"/>',
   struk: '<path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><path d="M8 7h8v10l-2-1.300-2 1.300-2-1.300L8 17z"/><path d="M10.500 10h3M10.500 12.500h3"/>',
   biaya: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2M2 10h20M6 6V4h12v2"/>',
   laporan: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -120,7 +121,7 @@ function gerbang(baru) {
 const HAL = {
   dashboard: ['Dashboard', halDashboard],
   kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname], pelanggan: ['Pelanggan', () => halPihak('piutang')],
-  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], pegawai: ['Pegawai', halPegawai], biaya: ['Biaya', halBiaya], struk: ['Scan struk', halStruk], laporan: ['Laporan', halLaporan], pengaturan: ['Pengaturan', halAtur],
+  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], pegawai: ['Pegawai', halPegawai], biaya: ['Biaya', halBiaya], struk: ['Scan struk', halStruk], laporan: ['Laporan', halLaporan], log: ['Log AI', halLog], pengaturan: ['Pengaturan', halAtur],
 };
 async function mulai() { await segarkan(); buka(); }
 function buka() {
@@ -639,6 +640,29 @@ async function halBiaya() {
   $('#gaji', m).onclick = () => r && form({ kategori: 'Gaji' });
   $('#isi', m).onclick = e => { const { u, kat } = e.target.dataset; if (u) form(r.baris.find(b => b.id == u)); else if (kat !== undefined) { katBiaya = kat; g(); } };
   await muat();
+}
+
+/* ---------- log AI ---------- */
+const KERJA_AI = { pajak: 'Cek faktur pajak', struk: 'Baca struk', lain: 'Lainnya' }, JENDELA = { Session: 'Jatah per 5 jam', Weekly: 'Jatah mingguan' };
+const lamanya = d => d < 60 ? `${d} detik` : `${Math.floor(d / 60)} menit ${d % 60} detik`;
+async function halLog() {
+  const m = utama(); let r; const buka = new Set();
+  const g = () => {
+    const t = r.total, j = r.jatah;
+    isi($('#isi', m), h`<p role="status">${!r.ada ? 'Hermes belum disambungkan. Buat kuncinya di Pengaturan.' : !r.hadir ? h`<span class="cap batal">Tidak tersambung</span> Periksa server Hermes.` : r.sibuk ? h`<span class="cap utang">Sedang bekerja</span>` : h`<span class="cap ok">Tersambung</span> Menunggu pekerjaan.`}</p>
+      <div class="angka4"><div>Token di rentang tanggal<b class="angka">${n(t.token)}</b><span class="kecil">${n(t.kali)} pekerjaan${t.gagal > 0 && `, ${n(t.gagal)} gagal`}</span></div><div>Token hari ini<b class="angka">${n(r.hari.token)}</b><span class="kecil">${n(r.hari.kali)} pekerjaan</span></div>
+      ${(j?.jendela || []).map(w => { const lewat = w.pulih && new Date(w.pulih.replace(' ', 'T')) < new Date(); return h`<div>${JENDELA[w.nama] || w.nama} ChatGPT<b>${lewat ? 'Sudah penuh lagi' : `${n(w.persen)}% terpakai`}</b><meter min="0" max="100" high="80" value="${lewat ? 0 : w.persen}" aria-label="${JENDELA[w.nama] || w.nama}"></meter><span class="kecil">${w.pulih && !lewat ? `Penuh lagi ${tgl(w.pulih)} ${jam(w.pulih)}` : ''}</span></div>`; })}</div>
+      ${j && h`<p class="kecil redup">Jatah langganan ChatGPT dicek ${tgl(j.waktu)} ${jam(j.waktu)}, diperbarui tiap jam dan setelah ada pekerjaan.</p>`}
+      ${t.token > 0 && h`<section class="kotak"><h2>Rincian token</h2>${r.jenis.map(x => h`<div class="jumlah"><span>${KERJA_AI[x.jenis]} <span class="redup">${n(x.kali)} kali</span></span><span class="angka">${n(x.token)}</span></div>`)}<p class="kecil redup">Dibaca baru ${n(t.masuk)}, dibaca ulang dari cache ${n(t.cache)}, ditulis AI ${n(t.keluar)}. Pemakaian ini termasuk langganan ChatGPT, jadi tidak ditagih per token.</p></section>`}
+      <h2>Log pekerjaan</h2><div class="tabel">${r.baris.length ? h`<table><thead><tr><th>Waktu</th><th>Pekerjaan</th><th class="k">Token</th></tr></thead><tbody>${r.baris.map(b => h`<tr><td>${tgl(b.waktu)}<div class="kecil redup">${jam(b.waktu)}</div></td><td><b>${KERJA_AI[b.jenis]}</b> <span class="cap ${b.ok ? 'ok' : 'batal'}">${b.ok ? 'Selesai' : 'Gagal'}</span><div class="kecil redup">${lamanya(b.lama)}${b.model && `, ${b.model}`}</div><details class="kecil" data-d="${b.id}" ${buka.has(b.id) ? h`open` : ''}><summary>Rincian</summary><p class="lograpi">${b.pesan}</p>${b.rincian && h`<pre class="lograpi">${b.rincian}</pre>`}<p>Dibaca ${n(b.masuk)}, dari cache ${n(b.cache)}, ditulis ${n(b.keluar)} token dalam ${n(b.panggilan)} panggilan AI.</p></details></td><td class="k">${b.masuk + b.cache + b.keluar > 0 ? n(b.masuk + b.cache + b.keluar) : h`<span class="redup">tidak tercatat</span>`}</td></tr>`)}</tbody></table>` : kosong('Belum ada pekerjaan AI pada tanggal ini.')}</div>${r.baris.length >= 300 && h`<p class="kecil redup">Hanya 300 pekerjaan terbaru yang ditampilkan. Persempit tanggalnya untuk melihat yang lain.</p>`}`);
+    $$('details[data-d]', m).forEach(d => d.ontoggle = () => buka[d.open ? 'add' : 'delete'](+d.dataset.d));
+  };
+  const muat = async () => { const b = await api('log-agen', undefined, R.log); if (!$('#loghal', m)?.isConnected) return; if (JSON.stringify(b) !== JSON.stringify(r)) { r = b; g(); } };
+  const [rt, pasang] = rentang('log', 29, muat);
+  isi(m, h`<div class="kepala" id="loghal"><h1>Log AI</h1>${rt}</div><div id="isi"><p class="muat">Memuat…</p></div>`);
+  pasang(m); await muat();
+  const ulang = async () => { if (!$('#loghal', m)?.isConnected || !S.saya) return; if (!document.hidden) await muat().catch(() => {}); setTimeout(ulang, 15000); };
+  setTimeout(ulang, 15000);
 }
 
 /* ---------- scan struk ---------- */

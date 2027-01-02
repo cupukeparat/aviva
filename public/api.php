@@ -248,6 +248,7 @@ try {
         'POST logo' => fn() => ['logo' => simpan_logo($d['logo'] ?? null)],
         'POST stok-lama' => fn() => simpan_stok_lama($d),
         'GET saran-pajak' => fn() => daftar_saran(),
+        'GET log-agen' => fn() => log_agen($_GET),
         'GET cek-agen' => fn() => keadaan_cek(),
         'POST cek-agen' => fn() => minta_cek(),
         'POST putus-saran' => fn() => putus_saran($d, $uid),

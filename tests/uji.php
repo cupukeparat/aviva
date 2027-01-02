@@ -429,10 +429,21 @@ sama([layani_agen('POST agen-struk', [])['struk'], layani_agen('POST agen-struk-
 q('DELETE FROM biaya WHERE id=?', [$st_by]);
 sama(nilai('SELECT biaya_id FROM struk WHERE id=?', [$st_id]), null, 'foto tetap ada setelah biaya dihapus');
 
+/* ---- log AI ---- */
+$lg_b = ['kunci' => str_repeat('a', 32), 'jenis' => 'struk', 'mulai' => time() - 60, 'lama' => 9, 'ok' => true, 'pesan' => 'Struk nomor 1 terbaca.', 'model' => 'x', 'masuk' => 2700, 'keluar' => 60, 'cache' => 40, 'panggilan' => 1];
+$lg_r = ['dari' => date('Y-m-d', time() - 86400), 'sampai' => date('Y-m-d')];
+layani_agen('POST agen-log', ['log' => [['susulan' => true, 'pesan' => 'Susulan'] + $lg_b]]);
+layani_agen('POST agen-log', ['log' => [$lg_b]]);
+sama(layani_agen('POST agen-log', ['log' => [['susulan' => true, 'pesan' => 'Susulan'] + $lg_b, ['kunci' => 'x'] + $lg_b, ['kunci' => str_repeat('b', 32), 'mulai' => 5] + $lg_b, 'x']])['baru'], 0, 'susulan dan kiriman rusak tidak menimpa log');
+$lg_h = log_agen($lg_r);
+sama([$lg_h['total']['kali'], $lg_h['total']['token'], $lg_h['baris'][0]['pesan']], [1, 2800, 'Struk nomor 1 terbaca.'], 'token dijumlahkan');
+layani_agen('POST agen-log', ['jatah' => ['paket' => 'plus', 'jendela' => [['nama' => 'Session', 'persen' => 5, 'pulih' => '2027-01-02T06:26:00Z'], ['nama' => 'Weekly', 'persen' => 'x']]]]);
+sama(log_agen($lg_r)['jatah']['jendela'], [['nama' => 'Session', 'persen' => 5.0, 'pulih' => '2027-01-02 13:26:00']], 'jatah langganan dalam WIB');
+
 /* ---- hak akses menu ---- */
 $kr = fn(?string $m) => menu_pengguna(['peran' => 'kasir', 'menu' => $m]);
 sama($kr(null), ['kasir', 'nota', 'barang', 'pelanggan'], 'karyawan lama tetap memakai menu bawaan');
-sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [14, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
+sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [15, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
 sama(susun_menu(['laporan', 'kasir', 'pengaturan', 'kasir']), 'kasir,laporan', 'menu disusun dari daftar resmi');
 foreach ([[], ['pengaturan'], null, 'x'] as $m) tolak(fn() => susun_menu($m), 'paling sedikit', 'tanpa menu');
 preg_match('/\$alamat = \[(.*?)\n    \];/s', file_get_contents(__DIR__ . '/../public/api.php'), $ap);
@@ -440,7 +451,7 @@ preg_match_all("/^        '((?:GET|POST) [a-z-]+)' =>/m", $ap[1], $al);
 sama(array_values(array_diff(array_keys(HAK), $al[1])), [], 'semua alamat di HAK ada di api.php');
 $hanya_admin = array_values(array_filter($al[1], fn($x) => !boleh($x, MENU, 'piutang') && !boleh($x, MENU, 'hutang')));
 sort($hanya_admin);
-sama($hanya_admin, ['GET cadangan', 'GET fonnte', 'GET jatuh-tempo', 'GET kunci-agen', 'GET mutasi', 'GET pengguna', 'POST batal', 'POST cek-fonnte', 'POST fonnte', 'POST hapus-bayar', 'POST hapus-biaya', 'POST hapus-pajak', 'POST hapus-pihak', 'POST hapus-produk', 'POST impor', 'POST kunci-agen', 'POST logo', 'POST pengguna', 'POST pengingat', 'POST produk', 'POST setelan', 'POST stok', 'POST stok-lama'], 'alamat khusus admin');
+sama($hanya_admin, ['GET cadangan', 'GET fonnte', 'GET jatuh-tempo', 'GET kunci-agen', 'GET log-agen', 'GET mutasi', 'GET pengguna', 'POST batal', 'POST cek-fonnte', 'POST fonnte', 'POST hapus-bayar', 'POST hapus-biaya', 'POST hapus-pajak', 'POST hapus-pihak', 'POST hapus-produk', 'POST impor', 'POST kunci-agen', 'POST logo', 'POST pengguna', 'POST pengingat', 'POST produk', 'POST setelan', 'POST stok', 'POST stok-lama'], 'alamat khusus admin');
 sama(count(array_filter($al[1], fn($x) => !boleh($x, menu_pengguna(['peran' => 'admin', 'menu' => null])))), 0, 'admin membuka semua alamat');
 sama([boleh('POST bayar', ['nota'], 'piutang'), boleh('POST bayar', ['nota'], 'hutang')], [true, false], 'bayar dari menu nota');
 sama([boleh('POST bayar', ['pelanggan'], 'piutang'), boleh('POST bayar', ['pelanggan'], 'hutang'), boleh('GET pihak', ['pemasok'], 'piutang'), boleh('GET pihak', ['pelanggan', 'pemasok'], ''), boleh('GET laporan', MENU_BAWAAN), boleh('GET biaya', ['laporan'])], [true, false, false, false, false, false], 'batas antar menu');

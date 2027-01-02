@@ -16,7 +16,7 @@ function kunci_agen_sah(string $kepala): bool
 /** Kunci hanya terlihat sekali; yang disimpan sidik jarinya. Membuat kunci baru mematikan yang lama. */
 function atur_kunci_agen(array $d): array
 {
-    q("DELETE FROM setelan WHERE kunci IN('agen_kunci','agen_terakhir','agen_hadir','agen_tugas')");
+    q("DELETE FROM setelan WHERE kunci IN('agen_kunci','agen_terakhir','agen_hadir','agen_tugas','agen_jatah')");
     if (!empty($d['hapus'])) return ['kunci' => ''];
     $k = 'avh_' . bin2hex(random_bytes(24));
     q("INSERT INTO setelan VALUES('agen_kunci',?)", [hash('sha256', $k)]);
@@ -33,6 +33,7 @@ function layani_agen(string $alamat, array $d): array
 {
     if ($alamat === 'POST agen-tugas') return ['jalan' => transaksi(fn() => ambil_tugas_agen())];
     if ($alamat === 'POST agen-struk') return ambil_struk();
+    if ($alamat === 'POST agen-log') return ['baru' => transaksi(fn() => terima_log($d))];
     q("INSERT OR REPLACE INTO setelan VALUES('agen_terakhir',?)", [sekarang()]);
     return match ($alamat) {
         'GET agen-pajak' => bahan_agen(),
@@ -83,6 +84,46 @@ function tutup_tugas_agen(array $d): bool
     if (tugas_agen()['status'] !== 'jalan') return false;
     simpan_tugas(['status' => !empty($d['ok']) ? 'selesai' : 'gagal', 'waktu' => sekarang(), 'pesan' => teks($d, 'pesan', 1500)]);
     return true;
+}
+
+/** Log kerja dari server Hermes. Kiriman susulan tidak menimpa catatan yang sudah ada, karena catatan langsung lebih lengkap. */
+function terima_log(array $d): int
+{
+    $baru = 0;
+    foreach (array_slice(is_array($d['log'] ?? null) ? $d['log'] : [], 0, 100) as $b) {
+        if (!is_array($b) || !preg_match('/^[0-9a-f]{32}$/', teks($b, 'kunci', 64))) continue;
+        $angka = fn(string $k) => is_numeric($b[$k] ?? null) ? (int) max(0, min(1e12, $b[$k])) : 0;
+        if ($angka('mulai') < 1_700_000_000 || $angka('mulai') > time() + 600) continue;
+        $jenis = in_array($b['jenis'] ?? '', ['pajak', 'struk'], true) ? $b['jenis'] : 'lain';
+        $baru += q('INSERT OR ' . (empty($b['susulan']) ? 'REPLACE' : 'IGNORE') . ' INTO agen_log(kunci,jenis,waktu,lama,ok,pesan,rincian,model,masuk,keluar,cache,panggilan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$b['kunci'], $jenis, date('Y-m-d H:i:s', $angka('mulai')), $angka('lama'), empty($b['ok']) ? 0 : 1, teks($b, 'pesan', 1500), teks($b, 'rincian', 600), teks($b, 'model', 60), $angka('masuk'), $angka('keluar'), $angka('cache'), $angka('panggilan')])->rowCount();
+    }
+    if (is_array($j = $d['jatah'] ?? null)) {
+        $jendela = [];
+        foreach (array_slice(is_array($j['jendela'] ?? null) ? $j['jendela'] : [], 0, 5) as $w) {
+            if (!is_array($w) || !is_numeric($w['persen'] ?? null)) continue;
+            $p = teks($w, 'pulih', 40);
+            $p = is_numeric($p) ? (int) $p : strtotime($p);
+            $jendela[] = ['nama' => teks($w, 'nama', 30), 'persen' => round(max(0, min(100, (float) $w['persen'])), 1), 'pulih' => $p ? date('Y-m-d H:i:s', $p) : ''];
+        }
+        if ($jendela) q("INSERT OR REPLACE INTO setelan VALUES('agen_jatah',?)", [json_encode(['waktu' => sekarang(), 'paket' => teks($j, 'paket', 40), 'jendela' => $jendela], JSON_UNESCAPED_UNICODE)]);
+    }
+    return $baru;
+}
+
+function log_agen(array $g): array
+{
+    $r = rentang($g);
+    $jml = 'COUNT(*) AS kali,COALESCE(SUM(masuk+keluar+cache),0) AS token';
+    $k = keadaan_cek();
+    return [
+        'ada' => $k['ada'], 'hadir' => $k['hadir'], 'jatah' => json_decode(setelan()['agen_jatah'] ?? '', true),
+        'sibuk' => $k['status'] === 'jalan' || (bool) nilai("SELECT 1 FROM struk WHERE status='dibaca'"),
+        'hari' => satu("SELECT $jml FROM agen_log WHERE waktu>=?", [date('Y-m-d 00:00:00')]),
+        'total' => satu("SELECT $jml,COALESCE(SUM(masuk),0) AS masuk,COALESCE(SUM(keluar),0) AS keluar,COALESCE(SUM(cache),0) AS cache,COALESCE(SUM(ok=0),0) AS gagal FROM agen_log WHERE waktu BETWEEN ? AND ?", $r),
+        'jenis' => semua("SELECT jenis,$jml FROM agen_log WHERE waktu BETWEEN ? AND ? GROUP BY jenis ORDER BY token DESC", $r),
+        'baris' => semua('SELECT id,jenis,waktu,lama,ok,pesan,rincian,model,masuk,keluar,cache,panggilan FROM agen_log WHERE waktu BETWEEN ? AND ? ORDER BY waktu DESC,id DESC LIMIT 300', $r),
+    ];
 }
 
 function selisih_hari(string $faktur, string $beli): int { return (int) round((strtotime($faktur) - strtotime($beli)) / 86400); }
