@@ -197,4 +197,14 @@ CREATE TABLE pegawai(
 -- nama sopir tetap disalin ke surat jalan, jadi cetakan lama tidak berubah saat data pegawai diubah
 ALTER TABLE surat_jalan ADD COLUMN sopir_id INTEGER REFERENCES pegawai(id);
 CREATE INDEX i_sj_waktu ON surat_jalan(waktu);
+SQL, <<<'SQL'
+-- kiriman asisten AI: saran pasangan menunggu keputusan orang, catatan tampil di dashboard
+CREATE TABLE saran_pajak(
+  id INTEGER PRIMARY KEY, pajak_id INTEGER NOT NULL REFERENCES pajak_masukan(id) ON DELETE CASCADE, pembelian TEXT NOT NULL,
+  alasan TEXT NOT NULL, yakin TEXT NOT NULL, waktu TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'baru' CHECK(status IN('baru','terima','tolak')),
+  putus_waktu TEXT, putus_oleh INTEGER REFERENCES pengguna(id));
+CREATE INDEX i_saran ON saran_pajak(pajak_id,status);
+CREATE TABLE catatan_agen(
+  id INTEGER PRIMARY KEY, kunci TEXT NOT NULL UNIQUE, judul TEXT NOT NULL, isi TEXT NOT NULL, waktu TEXT NOT NULL,
+  selesai_waktu TEXT, selesai_oleh INTEGER REFERENCES pengguna(id));
 SQL];

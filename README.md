@@ -55,6 +55,15 @@ Tekan **Periksa berkas** untuk melihat hasilnya dulu, lalu **Simpan data ini**. 
 - Faktur yang tercatat di dua buku (pelanggan, tanggal, dan nilai sama) dihitung sekali. Yang masih terutang tetap dimasukkan dan ditandai untuk diperiksa.
 - Tagihan terbuka tanpa faktur di rincian dicatat sebagai saldo lama: masuk utang, tidak masuk omzet.
 
+## Asisten AI (Hermes)
+
+Folder `hermes/aviva-pajak` berisi petunjuk kerja untuk Hermes Agent: membaca faktur pajak yang belum cocok, lalu mengirim saran pasangan dan catatan. Orang di toko yang menyetujui saran di menu Pajak masukan. Pasang Hermes di server lain, jangan di server kasir.
+
+1. Di aplikasi, buka Pengaturan > Asisten AI (Hermes), lalu Buat kunci. Kunci hanya tampil sekali.
+2. Di server Hermes, isi `AVIVA_URL` dan `AVIVA_KUNCI` di `~/.hermes/.env`.
+3. Salin folder `aviva-pajak` ke `~/.hermes/skills/`.
+4. Jadwalkan: `hermes cron create "0 7 * * *" "Jalankan pencocokan faktur pajak Aviva" --skill aviva-pajak --timezone Asia/Jakarta --deliver local`. Gateway Hermes harus menyala.
+
 ## Data toko
 
 Semua data ada di `data/aviva.sqlite` dan **tidak pernah ikut ke GitHub**. Unduh cadangan rutin lewat **Pengaturan > Cadangan data**. Untuk memulihkan, matikan aplikasi, pindahkan semua berkas `data/aviva.sqlite*` ke tempat lain, lalu salin berkas cadangan menjadi `data/aviva.sqlite`.

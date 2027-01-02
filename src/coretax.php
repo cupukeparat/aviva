@@ -303,16 +303,17 @@ function calon_pajak(int $id): array
         [$pms, $id, $f['tanggal'], '-' . (int) setelan()['pajak_hari'] . ' days', $f['tanggal'], $pms, $f['tanggal']]);
 }
 
-function pasangkan_pajak(array $d): void
+function pasangkan_pajak(array $d): void { transaksi(fn() => tulis_pasangan_pajak($d)); }
+
+/** Dipanggil di dalam transaksi. */
+function tulis_pasangan_pajak(array $d): void
 {
-    transaksi(function () use ($d) {
-        $id = (int) ($d['id'] ?? 0);
-        if (!nilai('SELECT 1 FROM pajak_masukan WHERE id=? AND batal=0', [$id])) throw new Galat('Faktur pajak tidak ditemukan atau sudah batal.');
-        q('DELETE FROM pajak_beli WHERE pajak_id=?', [$id]);
-        foreach (array_unique(array_map('intval', (array) ($d['pembelian'] ?? []))) as $b) {
-            if (!nilai("SELECT 1 FROM pembelian WHERE id=? AND batal=0 AND jenis='beli'", [$b])) throw new Galat('Pembelian tidak ditemukan.');
-            if (nilai('SELECT 1 FROM pajak_beli WHERE pembelian_id=?', [$b])) throw new Galat('Pembelian itu sudah dipakai faktur pajak lain.');
-            q('INSERT INTO pajak_beli VALUES(?,?)', [$b, $id]);
-        }
-    });
+    $id = (int) ($d['id'] ?? 0);
+    if (!nilai('SELECT 1 FROM pajak_masukan WHERE id=? AND batal=0', [$id])) throw new Galat('Faktur pajak tidak ditemukan atau sudah batal.');
+    q('DELETE FROM pajak_beli WHERE pajak_id=?', [$id]);
+    foreach (array_unique(array_map('intval', (array) ($d['pembelian'] ?? []))) as $b) {
+        if (!nilai("SELECT 1 FROM pembelian WHERE id=? AND batal=0 AND jenis='beli'", [$b])) throw new Galat('Pembelian tidak ditemukan.');
+        if (nilai('SELECT 1 FROM pajak_beli WHERE pembelian_id=?', [$b])) throw new Galat('Pembelian itu sudah dipakai faktur pajak lain.');
+        q('INSERT INTO pajak_beli VALUES(?,?)', [$b, $id]);
+    }
 }

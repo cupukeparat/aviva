@@ -39,6 +39,10 @@ const HAK = [
     'POST pasang-pajak' => ['pajak'],
     'POST cocokkan-pajak' => ['pajak'],
     'POST impor-pajak' => ['pajak'],
+    'GET saran-pajak' => ['pajak'],
+    'POST putus-saran' => ['pajak'],
+    'GET kabar-agen' => ['dashboard'],
+    'POST selesai-agen' => ['dashboard'],
 ];
 
 /** @return string[] menu yang boleh dibuka; menu kosong (NULL) berarti belum diatur, jadi memakai bawaan */

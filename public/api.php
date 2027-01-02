@@ -9,6 +9,7 @@ require __DIR__ . '/../src/coretax.php';
 require __DIR__ . '/../src/fonnte.php';
 require __DIR__ . '/../src/hak.php';
 require __DIR__ . '/../src/pegawai.php';
+require __DIR__ . '/../src/agen.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -106,7 +107,7 @@ function cadangan(): never
     db()->exec('VACUUM INTO ' . db()->quote($t));
     // Token Fonnte tidak ikut: berkas unduhan sering disimpan atau dikirim ke tempat lain.
     $c = new PDO('sqlite:' . $t);
-    $c->exec("DELETE FROM setelan WHERE kunci='fonnte_token'");
+    $c->exec("DELETE FROM setelan WHERE kunci IN('fonnte_token','agen_kunci')");
     $c->exec('VACUUM');
     $c = null;
     header('Content-Type: application/octet-stream');
@@ -118,6 +119,13 @@ function cadangan(): never
 }
 
 try {
+    // Asisten AI memakai kunci, bukan sesi, dan hanya sampai ke alamat agen-*.
+    if (str_starts_with((string) ($_GET['r'] ?? ''), 'agen-') && isset($_SERVER['HTTP_AUTHORIZATION'])) {
+        if (!kunci_agen_sah($_SERVER['HTTP_AUTHORIZATION'])) kirim(['galat' => 'Kunci tidak dikenal atau sudah dicabut.'], 401);
+        $d = $_SERVER['REQUEST_METHOD'] === 'POST' ? json_decode((string) file_get_contents('php://input', false, null, 0, 100_000), true) : [];
+        if (!is_array($d)) throw new Galat('Kirim isi dalam bentuk JSON.');
+        kirim(layani_agen($_SERVER['REQUEST_METHOD'] . ' ' . $_GET['r'], $d));
+    }
     mulai_sesi();
     $r = is_string($_GET['r'] ?? null) ? $_GET['r'] : '';
     $post = $_SERVER['REQUEST_METHOD'] === 'POST';
@@ -152,7 +160,7 @@ try {
 
     $alamat = [
         'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran'], 'menu' => $menu],
-            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 
+            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && !str_starts_with($k, 'agen_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 
             'produk' => $punya('dashboard', 'kasir', 'barang', 'opname', 'pembelian', 'laporan') ? daftar_produk($modal) : [],
             'pelanggan' => $punya('dashboard', 'kasir', 'pelanggan') ? daftar_pihak('piutang') : [],
             'pemasok' => $punya('dashboard', 'pembelian', 'pemasok') ? daftar_pihak('hutang') : [],
@@ -212,6 +220,12 @@ try {
             if (isset($d['pajak_hari'])) simpan_hari_pajak($d['pajak_hari']);
         },
         'POST stok-lama' => fn() => simpan_stok_lama($d),
+        'GET saran-pajak' => fn() => daftar_saran(),
+        'POST putus-saran' => fn() => putus_saran($d, $uid),
+        'GET kabar-agen' => fn() => kabar_agen(),
+        'POST selesai-agen' => fn() => selesai_catatan_agen((int) ($d['id'] ?? 0), $uid),
+        'GET kunci-agen' => fn() => keadaan_agen(),
+        'POST kunci-agen' => fn() => atur_kunci_agen($d),
         'GET pajak' => fn() => daftar_pajak($_GET),
         'GET catatan' => fn() => catatan_dashboard(),
         'POST catatan' => fn() => tandai_catatan($d, $uid),
