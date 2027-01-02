@@ -58,11 +58,17 @@ def hitung(faktur):
 
 def ringkas(r):
     """Padatkan agar muat dibaca sekaligus, dan sertakan gabungan yang sudah dihitung."""
+    tanpa = {}
     for f in r['faktur']:
         luar = [c for c in f['calon'] if not c['dalam_batas']]
         f['gabungan_pas'] = hitung(f)
         f['di_luar_batas'] = {'nota': len(luar), 'jumlah': sum(c['total'] for c in luar)}
         f['calon'] = [{k: v for k, v in c.items() if k != 'dalam_batas'} for c in f['calon'] if c['dalam_batas']]
+        if not f['gabungan_pas']:
+            t = tanpa.setdefault((f['penjual'], f['tanggal'][:7]), {'penjual': f['penjual'], 'bulan': f['tanggal'][:7], 'jumlah_faktur': 0, 'faktur': []})
+            t['jumlah_faktur'] += 1
+            t['faktur'].append(f"{f['tanggal']} {f['referensi'] or f['nomor']} Rp {f['nilai'][0]:,}".replace(',', '.'))
+    r['tanpa_gabungan_pas'] = list(tanpa.values())
     return r
 
 

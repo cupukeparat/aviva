@@ -63,7 +63,8 @@ Folder `hermes/aviva-pajak` berisi petunjuk kerja untuk Hermes Agent: membaca fa
 2. Di server Hermes, isi `AVIVA_URL` dan `AVIVA_KUNCI` di `~/.hermes/.env`.
 3. Salin folder `aviva-pajak` ke `~/.hermes/skills/`.
 4. Cek sekali jalan: pasang `hermes/cek-pajak` di `/usr/local/bin`, lalu ketik `cek-pajak`.
-5. Jadwalkan: `hermes cron create "0 7 * * *" "Jalankan pencocokan faktur pajak Aviva" --skill aviva-pajak --timezone Asia/Jakarta --deliver local`. Gateway Hermes harus menyala.
+5. Supaya tombol Cek dengan AI di Pajak masukan berfungsi: pasang `hermes/penjaga.py` di `/usr/local/lib/aviva/` dan `hermes/aviva-penjaga.service` di `/etc/systemd/system/`, lalu `systemctl enable --now aviva-penjaga`.
+6. Jadwalkan: `hermes cron create "0 7 * * *" "Jalankan pencocokan faktur pajak Aviva" --skill aviva-pajak --timezone Asia/Jakarta --deliver local`. Gateway Hermes harus menyala.
 
 ## Data toko
 

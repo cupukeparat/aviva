@@ -1,0 +1,16 @@
+[Unit]
+Description=Menunggu tombol Cek dengan AI dari aplikasi Aviva
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=root
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=/root
+ExecStart=/usr/bin/python3 -B /usr/local/lib/aviva/penjaga.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

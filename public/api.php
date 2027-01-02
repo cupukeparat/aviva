@@ -221,6 +221,8 @@ try {
         },
         'POST stok-lama' => fn() => simpan_stok_lama($d),
         'GET saran-pajak' => fn() => daftar_saran(),
+        'GET cek-agen' => fn() => keadaan_cek(),
+        'POST cek-agen' => fn() => minta_cek(),
         'POST putus-saran' => fn() => putus_saran($d, $uid),
         'GET kabar-agen' => fn() => kabar_agen(),
         'POST selesai-agen' => fn() => selesai_catatan_agen((int) ($d['id'] ?? 0), $uid),

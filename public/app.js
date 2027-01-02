@@ -738,9 +738,32 @@ async function halPajak() {
     $$('[data-y],[data-t]', a).forEach(b => b.onclick = () => aksi(b, async () => { const ya = !!b.dataset.y; await api('putus-saran', { id: +(b.dataset.y || b.dataset.t), terima: ya }); kabar(ya ? 'Pasangan disimpan.' : 'Saran ditolak.'); await muat(); }));
   };
   const muat = async () => { r = await api('pajak', undefined, R.pajak); g(); await gambarSaran(); };
+  let menunggu = false;
+  const gambarCek = k => {
+    const b = $('#cekai', m), a = $('#ketcek', m); if (!b) return;
+    const sibuk = ['minta', 'jalan'].includes(k.status);
+    b.hidden = !k.ada; b.disabled = sibuk; b.textContent = sibuk ? 'Sedang dicek AI…' : 'Cek dengan AI';
+    isi(a, !k.ada || !k.status ? '' : sibuk ? h`<p class="kecil" role="status">Hermes sedang memeriksa faktur. Biasanya sekitar satu menit, halaman ini memperbarui sendiri.</p>`
+      : k.status === 'gagal' ? h`<p class="awas" role="status"><b>Pengecekan AI gagal</b> ${tgl(k.waktu)} ${jam(k.waktu)}. ${k.pesan}</p>`
+      : h`<details class="kecil"><summary>Terakhir dicek AI ${tgl(k.waktu)} ${jam(k.waktu)}</summary><p style="white-space:pre-line">${k.pesan}</p></details>`);
+  };
+  const tunggu = async k => {
+    gambarCek(k); if (menunggu) return; menunggu = true;
+    try {
+      while (['minta', 'jalan'].includes(k.status)) {
+        await new Promise(s => setTimeout(s, 4000));
+        if (!$('#cekai', m)?.isConnected || !S.saya) return;
+        try { k = await api('cek-agen'); } catch { continue; }
+        if (['minta', 'jalan'].includes(k.status)) continue;
+        gambarCek(k); await muat(); kabar(k.status === 'selesai' ? 'Pengecekan AI selesai.' : 'Pengecekan AI gagal.');
+      }
+    } finally { menunggu = false; }
+  };
   const [rt, pasang] = rentang('pajak', 365, muat);
-  isi(m, h`<div class="kepala"><h1>Pajak masukan</h1>${rt}<button class="t" id="cocokkan">Cocokkan otomatis</button><button class="t utama" id="impor">Impor dari Coretax</button></div><p class="redup">Faktur pajak hanya dicatat dan dicocokkan dengan pembelian. Pembelian, utang pemasok, stok, dan laba tidak berubah.</p><div id="saran"></div><div id="isi"><p class="muat">Memuat…</p></div>`);
+  isi(m, h`<div class="kepala"><h1>Pajak masukan</h1>${rt}<button class="t" id="cekai" hidden>Cek dengan AI</button><button class="t" id="cocokkan">Cocokkan otomatis</button><button class="t utama" id="impor">Impor dari Coretax</button></div><p class="redup">Faktur pajak hanya dicatat dan dicocokkan dengan pembelian. Pembelian, utang pemasok, stok, dan laba tidak berubah.</p><div id="ketcek"></div><div id="saran"></div><div id="isi"><p class="muat">Memuat…</p></div>`);
   pasang(m);
+  $('#cekai', m).onclick = e => aksi(null, async () => { const b = e.target; b.disabled = true; try { tunggu(await api('cek-agen', {})); } catch (x) { b.disabled = false; throw x; } });
+  api('cek-agen').then(tunggu).catch(() => {});
   $('#impor', m).onclick = () => formImporPajak(muat);
   $('#cocokkan', m).onclick = e => aksi(e.target, async () => { const x = await api('cocokkan-pajak', {}); await muat(); kabar(x.cocok ? `${n(x.cocok)} faktur baru dicocokkan.` : 'Tidak ada pasangan baru yang pasti. Cocokkan sisanya lewat tombol di tiap faktur.'); });
   $('#isi', m).onclick = e => { const b = e.target.closest('tr[data-id]'); if (b) aksi(null, () => lihatPajak(r.faktur.find(f => f.id == b.dataset.id), muat, !!e.target.closest('[data-cocok]'))); };

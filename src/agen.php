@@ -16,7 +16,7 @@ function kunci_agen_sah(string $kepala): bool
 /** Kunci hanya terlihat sekali; yang disimpan sidik jarinya. Membuat kunci baru mematikan yang lama. */
 function atur_kunci_agen(array $d): array
 {
-    q("DELETE FROM setelan WHERE kunci IN('agen_kunci','agen_terakhir')");
+    q("DELETE FROM setelan WHERE kunci IN('agen_kunci','agen_terakhir','agen_hadir','agen_tugas')");
     if (!empty($d['hapus'])) return ['kunci' => ''];
     $k = 'avh_' . bin2hex(random_bytes(24));
     q("INSERT INTO setelan VALUES('agen_kunci',?)", [hash('sha256', $k)]);
@@ -31,13 +31,56 @@ function keadaan_agen(): array
 
 function layani_agen(string $alamat, array $d): array
 {
+    if ($alamat === 'POST agen-tugas') return ['jalan' => transaksi(fn() => ambil_tugas_agen())];
     q("INSERT OR REPLACE INTO setelan VALUES('agen_terakhir',?)", [sekarang()]);
     return match ($alamat) {
         'GET agen-pajak' => bahan_agen(),
         'POST agen-saran' => ['id' => transaksi(fn() => terima_saran($d))],
+        'POST agen-selesai' => ['ok' => transaksi(fn() => tutup_tugas_agen($d))],
         'POST agen-catatan' => ['id' => transaksi(fn() => terima_catatan($d))],
         default => throw new Galat('Alamat tidak ditemukan.'),
     };
+}
+
+/* Tombol "Cek dengan AI": permintaan dicatat di sini, lalu diambil oleh penjaga di server Hermes yang bertanya tiap beberapa detik. */
+function tugas_agen(): array { return json_decode(setelan()['agen_tugas'] ?? '', true) ?: ['status' => '']; }
+function simpan_tugas(array $t): void { q("INSERT OR REPLACE INTO setelan VALUES('agen_tugas',?)", [json_encode($t, JSON_UNESCAPED_UNICODE)]); }
+function menit_lalu(int $n): string { return date('Y-m-d H:i:s', time() - 60 * $n); }
+
+function keadaan_cek(): array
+{
+    $s = setelan();
+    $t = tugas_agen();
+    // Permintaan yang tidak diambil atau tidak pernah dilaporkan selesai tidak boleh mengunci tombol.
+    if ($t['status'] === 'minta' && $t['waktu'] < menit_lalu(3)) $t = ['status' => 'gagal', 'pesan' => 'Hermes tidak mengambil permintaan ini. Periksa server Hermes.'] + $t;
+    if ($t['status'] === 'jalan' && $t['waktu'] < menit_lalu(15)) $t = ['status' => 'gagal', 'pesan' => 'Hermes tidak memberi kabar selesai.'] + $t;
+    return ['ada' => isset($s['agen_kunci']), 'hadir' => ($s['agen_hadir'] ?? '') >= menit_lalu(2)] + $t;
+}
+
+function minta_cek(): array
+{
+    return transaksi(function () {
+        $k = keadaan_cek();
+        if (!$k['ada']) throw new Galat('Hermes belum disambungkan. Buat kuncinya di Pengaturan.');
+        if (!$k['hadir']) throw new Galat('Hermes sedang tidak tersambung. Periksa server Hermes.');
+        if (!in_array($k['status'], ['minta', 'jalan'], true)) simpan_tugas(['status' => 'minta', 'waktu' => sekarang()]);
+        return keadaan_cek();
+    });
+}
+
+function ambil_tugas_agen(): bool
+{
+    if ((setelan()['agen_hadir'] ?? '') < menit_lalu(1)) q("INSERT OR REPLACE INTO setelan VALUES('agen_hadir',?)", [sekarang()]);
+    if (keadaan_cek()['status'] !== 'minta') return false;
+    simpan_tugas(['status' => 'jalan', 'waktu' => sekarang()]);
+    return true;
+}
+
+function tutup_tugas_agen(array $d): bool
+{
+    if (tugas_agen()['status'] !== 'jalan') return false;
+    simpan_tugas(['status' => !empty($d['ok']) ? 'selesai' : 'gagal', 'waktu' => sekarang(), 'pesan' => teks($d, 'pesan', 1500)]);
+    return true;
 }
 
 function selisih_hari(string $faktur, string $beli): int { return (int) round((strtotime($faktur) - strtotime($beli)) / 86400); }
@@ -100,7 +143,7 @@ function terima_catatan(array $d): int
 {
     $kunci = teks($d, 'kunci', 80);
     $judul = teks($d, 'judul', 120);
-    $isi = teks($d, 'isi', 1000);
+    $isi = teks($d, 'isi', 2000);
     if (!preg_match('/^[a-z0-9-]{3,80}$/', $kunci)) throw new Galat('Kunci catatan: huruf kecil, angka, dan tanda minus.');
     if ($judul === '' || $isi === '') throw new Galat('Judul dan isi catatan wajib diisi.');
     $ada = satu('SELECT * FROM catatan_agen WHERE kunci=?', [$kunci]);

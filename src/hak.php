@@ -41,6 +41,8 @@ const HAK = [
     'POST impor-pajak' => ['pajak'],
     'GET saran-pajak' => ['pajak'],
     'POST putus-saran' => ['pajak'],
+    'GET cek-agen' => ['pajak'],
+    'POST cek-agen' => ['pajak'],
     'GET kabar-agen' => ['dashboard'],
     'POST selesai-agen' => ['dashboard'],
 ];
