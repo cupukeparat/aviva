@@ -42,8 +42,11 @@ async function aksi(btn, f, tempat) {
 function dialog(judul, badan, lebar) {
   const d = $('#dialog');
   d.className = lebar ? 'lebar' : '';
-  isi(d, h`<h2>${judul}</h2><div class="salah" role="alert"></div>${badan}`);
-  if (!d.open) d.showModal();
+  isi(d, h`<header><h2>${judul}</h2><button type="button" class="silang" data-tutup aria-label="Tutup" title="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="salah" role="alert"></div>${badan}`);
+  if (!d.open) {
+    d.showModal();
+    $('header ~ * :is(input:not([type=hidden]),select,textarea,button:not(.bahaya)):not(:disabled)', d)?.focus({ preventScroll: true }); // bukan tombol silang atau tombol batal
+  }
   d.scrollTop = 0;
   $$('[data-tutup]', d).forEach(b => b.onclick = () => d.close());
   return d;
@@ -462,7 +465,7 @@ async function halOpname() {
 function lihatOpname(o) {
   const nilai = o.item.reduce((a, i) => a + i.selisih * i.modal, 0);
   dialog('Stock opname ' + o.nomor, h`<p>${tgl(o.waktu)} ${jam(o.waktu)}, oleh ${o.oleh}${o.catatan && h`<br><span class="redup">${o.catatan}</span>`}</p><div class="jumlah tebal"><span>${n(o.item.length)} barang, ${n(o.item.filter(i => i.selisih).length)} selisih</span><span class="angka ${warnaSelisih(nilai)}">${bertanda(Math.round(nilai), rp)}</span></div>
-    <div class="tabel"><table><thead><tr><th>Barang</th><th class="k">Tercatat</th><th class="k">Fisik</th><th class="k">Selisih</th></tr></thead><tbody>${o.item.map(i => h`<tr><td>${i.nama}<div class="kecil redup">${i.satuan}</div></td><td class="k">${n(i.tercatat)}</td><td class="k">${n(i.fisik)}</td><td class="k">${i.selisih ? h`<span class="${warnaSelisih(i.selisih)}">${bertanda(i.selisih)}</span><div class="kecil redup">${bertanda(Math.round(i.selisih * i.modal), rp)}</div>` : h`<span class="cap ok">Cocok</span>`}</td></tr>`)}</tbody></table></div><div class="aksi"><button class="t utama" data-tutup>Selesai</button></div>`, true);
+    <div class="tabel"><table><thead><tr><th>Barang</th><th class="k">Tercatat</th><th class="k">Fisik</th><th class="k">Selisih</th></tr></thead><tbody>${o.item.map(i => h`<tr><td>${i.nama}<div class="kecil redup">${i.satuan}</div></td><td class="k">${n(i.tercatat)}</td><td class="k">${n(i.fisik)}</td><td class="k">${i.selisih ? h`<span class="${warnaSelisih(i.selisih)}">${bertanda(i.selisih)}</span><div class="kecil redup">${bertanda(Math.round(i.selisih * i.modal), rp)}</div>` : h`<span class="cap ok">Cocok</span>`}</td></tr>`)}</tbody></table></div>`, true);
 }
 
 /* ---------- pelanggan & pemasok ---------- */
@@ -490,7 +493,7 @@ async function lihatJatuhTempo() {
   const d = dialog('Ingatkan jatuh tempo', h`<p>Nota yang belum lunas lebih dari ${n(hari)} hari. <b>${n(r.length)} pelanggan, ${rp(r.reduce((a, g) => a + g.tagihan, 0))}</b>.</p>
     ${!ada && h`<p class="awas">Token Fonnte belum diisi. <a href="#/pengaturan" id="keatur">Buka Pengaturan</a></p>`}<p class="kecil redup">Centang yang mau diingatkan dan periksa pesannya. Nomor yang diisi di sini ikut disimpan di data pelanggan. Utang dari Accurate sebaiknya dicek dulu sebelum ditagih.</p>
     ${r.length ? h`<div class="tabel gulung" style="max-height:46vh"><table class="ingat"><tbody>${r.map(g => { const sudah = (g.terakhir || '').startsWith(kini); return h`<tr data-id="${g.id}"><td><label class="cek" style="margin:0"><input type="checkbox" ${sudah || !ada ? h`disabled` : ''}><span><b>${g.nama}</b><br><span class="kecil redup">${n(g.nota)} nota, tertua ${n(g.umur)} hari${g.terakhir && `, diingatkan ${tgl(g.terakhir)}`}</span></span></label><details><summary class="kecil">Lihat pesan</summary><div class="pesan">${g.isi}</div></details><div class="kecil" data-hasil role="status"></div></td><td class="k"><span class="angka">${n(g.tagihan)}</span><input type="tel" inputmode="tel" placeholder="Nomor WA" aria-label="Nomor WhatsApp ${g.nama}" value="${g.hp}"></td></tr>`; })}</tbody></table></div>` : kosong('Tidak ada nota yang lewat jatuh tempo.')}
-    <div class="aksi"><button class="t" data-tutup>Tutup</button><button class="t utama" id="kirimingat" disabled>Kirim</button></div>`, true);
+    <div class="aksi"><button class="t utama" id="kirimingat" disabled>Kirim</button></div>`, true);
   let jalan = true; d.addEventListener('close', () => jalan = false, { once: true });
   const pilih = () => $$('tr[data-id]', d).filter(t => $('[type=checkbox]', t).checked), b = $('#kirimingat', d), hitung = () => { const x = pilih().length; b.disabled = !x; b.textContent = x ? `Kirim ke ${x} pelanggan` : 'Kirim'; };
   $$('[type=checkbox]', d).forEach(c => c.onchange = hitung);
@@ -521,7 +524,7 @@ async function lihatPihak(arah, id) {
   const g = await api('pihak', undefined, { arah, id }), ulang = async () => { await segarkan(); halPihak(arah); await lihatPihak(arah, id); };
   const baris = j => h`<tr><td>${tgl(j.waktu)}</td><td>${j.jenis === 'saldo' ? j.nomor : h`<button class="tautan" data-n="${j.id}">${j.nomor}</button>`}<div class="kecil redup">${j.catatan}</div></td><td class="k">${n(j.total)}</td><td class="k">${j.sisa ? h`<b>${n(j.sisa)}</b>` : h`<span class="cap ok">Lunas</span>`}</td></tr>`;
   const d = dialog(g.nama, h`<p class="redup">${[g.alamat, g.hp].filter(Boolean).join(' · ') || 'Alamat dan HP belum diisi.'}</p><div class="jumlah besar"><span>Sisa utang</span><span class="angka">${rp(g.utang)}</span></div>
-    <div class="aksi" style="justify-content:flex-start;margin:0 0 1rem">${g.utang > 0 && h`<button class="t utama" id="bayar">Catat pembayaran</button>${arah === 'piutang' && h`<button class="t" id="tagih">Tagih lewat WA</button>`}`}<button class="t" id="ubah">Ubah data</button>${admin() && !g.utang && h`<button class="t bahaya" id="hapus">Hapus</button>`}<button class="t" data-tutup>Tutup</button></div>
+    <div class="aksi" style="justify-content:flex-start;margin:0 0 1rem">${g.utang > 0 && h`<button class="t utama" id="bayar">Catat pembayaran</button>${arah === 'piutang' && h`<button class="t" id="tagih">Tagih lewat WA</button>`}`}<button class="t" id="ubah">Ubah data</button>${admin() && !g.utang && h`<button class="t bahaya" id="hapus">Hapus</button>`}</div>
     ${g.tagihan.length > 0 && h`<h2>Belum lunas (${g.tagihan.length})</h2><div class="tabel"><table><thead><tr><th>Tanggal</th><th>Nota</th><th class="k">Total</th><th class="k">Sisa</th></tr></thead><tbody>${g.tagihan.map(baris)}</tbody></table></div><br>`}
     ${g.bayar.length > 0 && h`<h2>Pembayaran</h2><div class="tabel"><table><tbody>${g.bayar.map(b => h`<tr><td>${tgl(b.waktu)} <span class="redup">${jam(b.waktu)}</span><div class="kecil redup">${METODE[b.metode]} ${b.catatan}</div></td><td class="k"><b>${n(b.jumlah)}</b></td>${admin() && h`<td class="k"><button class="tautan merah" data-hb="${b.id}">Hapus</button></td>`}</tr>`)}</tbody></table></div><br>`}
     ${g.lunas.length > 0 && h`<h2>Sudah lunas (terbaru)</h2><div class="tabel"><table><tbody>${g.lunas.map(baris)}</tbody></table></div>`}`, true);
@@ -554,7 +557,7 @@ function lihatBeli(j) {
   const d = dialog('Pembelian ' + j.nomor, h`<p>${tgl(j.waktu)} dari <b>${j.pemasok}</b>${j.faktur && `, faktur ${j.faktur}`}<br><span class="redup">${j.catatan}</span></p>${j.batal_alasan && h`<p class="merah">Dibatalkan: ${j.batal_alasan}</p>`}
     ${j.item.length ? h`<div class="tabel"><table><tbody>${j.item.map(i => h`<tr><td>${i.nama}<div class="kecil redup">${n(i.qty)} ${i.satuan} × ${n(i.harga)}</div></td><td class="k">${n(i.jumlah)}</td></tr>`)}</tbody></table></div>` : h`<p class="redup">Rincian barang tidak ada di data Accurate.</p>`}
     <div class="jumlah besar"><span>Total</span><span class="angka">${rp(j.total)}</span></div><div class="jumlah"><span>Belum dibayar</span><span>${rp(j.sisa)}</span></div>
-    <div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan</button>`}<button class="t utama" data-tutup>Selesai</button></div>`);
+    <div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan</button>`}</div>`);
   if ($('#batal', d)) $('#batal', d).onclick = () => formBatal('hutang', j);
 }
 function formBeli() {
