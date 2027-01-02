@@ -267,6 +267,9 @@ $ag_ct = ['kunci' => 'kurang-2026-01', 'judul' => 'Nota belum lengkap', 'isi' =>
 $ag_c1 = layani_agen('POST agen-catatan', $ag_ct)['id'];
 sama([layani_agen('POST agen-catatan', ['isi' => 'Baru'] + $ag_ct)['id'], kabar_agen()['catatan'][0]['isi'], count(kabar_agen()['catatan'])], [$ag_c1, 'Baru', 1], 'catatan berkunci sama diperbarui');
 tolak(fn() => layani_agen('POST agen-catatan', ['kunci' => 'A B'] + $ag_ct), 'huruf kecil', 'kunci catatan salah');
+layani_agen('POST agen-catatan', ['kunci' => $ag_ct['kunci'], 'tutup' => true]);
+$ag_tutup = count(kabar_agen()['catatan']);
+sama([$ag_tutup, layani_agen('POST agen-catatan', $ag_ct)['id'], count(kabar_agen()['catatan'])], [0, $ag_c1, 1], 'catatan yang ditutup asisten bisa dibuka lagi');
 selesai_catatan_agen($ag_c1, $u);
 tolak(fn() => layani_agen('POST agen-catatan', $ag_ct), 'ditandai selesai', 'catatan selesai tidak muncul lagi');
 sama(count(kabar_agen()['catatan']), 0, 'catatan selesai hilang dari dashboard');
@@ -360,10 +363,11 @@ sama([$sj(['sopir_id' => 'lain', 'sopir' => 'joko'])['surat_jalan']['sopir_id'],
 tolak(fn() => $sj(['sopir_id' => (string) $gd]), 'tidak ada di daftar', 'pegawai gudang bukan sopir');
 $jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
 $fp = fn() => array_column(daftar_pegawai(['dari' => date('Y-m-d'), 'sampai' => date('Y-m-d')])['pegawai'], null, 'id')[$gd];
-simpan_pegawai(['id' => $gd, 'nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1, 'nik' => '3500 0000 0000 0001', 'foto' => $jpg]);
+simpan_pegawai(['id' => $gd, 'nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1, 'nik' => '3500 0000 0000 0001', 'foto' => $jpg, 'ptkp' => 'K/2']);
 sama([$fp()['nik'], strlen($fp()['foto']), foto_pegawai($gd)], ['3500000000000001', 12, base64_decode(explode(',', $jpg)[1])], 'NIK dan foto tersimpan');
 simpan_pegawai(['id' => $gd, 'nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1]);
-sama([$fp()['nik'], strlen($fp()['foto'])], ['3500000000000001', 12], 'NIK dan foto tidak hilang saat tidak dikirim');
+tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'ptkp' => 'K/9']), 'PTKP', 'PTKP salah');
+sama([$fp()['nik'], strlen($fp()['foto']), $fp()['ptkp']], ['3500000000000001', 12, 'K/2'], 'NIK, foto, dan PTKP tidak hilang saat tidak dikirim');
 foreach ([['nik' => '123'], ['nik' => '35000000000000ab']] as $x) tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir'] + $x), '16 angka', 'NIK salah');
 tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'nik' => '3500000000000001']), 'sudah dipakai', 'NIK dobel');
 foreach (['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 'x'] as $x) tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'foto' => $x]), 'tidak terbaca', 'foto salah');

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+const PTKP = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3', 'K/I/0', 'K/I/1', 'K/I/2', 'K/I/3'];
+
 /** Sopir adalah pegawai dengan jabatan "Sopir"; merekalah yang bisa dipilih di surat jalan. */
 function daftar_sopir(): array
 {
@@ -58,11 +60,13 @@ function tulis_pegawai(array $d): int
     $nik = isset($d['nik']) ? preg_replace('/[\s.\-]/', '', teks($d, 'nik', 40)) : (string) nilai('SELECT nik FROM pegawai WHERE id=?', [$id]);
     if ($nik !== '' && !preg_match('/^\d{16}$/', $nik)) throw new Galat('NIK harus 16 angka.');
     if ($nik !== '' && nilai('SELECT 1 FROM pegawai WHERE nik=? AND id<>?', [$nik, $id])) throw new Galat('NIK itu sudah dipakai pegawai lain.');
+    $ptkp = isset($d['ptkp']) ? teks($d, 'ptkp') : (string) nilai('SELECT ptkp FROM pegawai WHERE id=?', [$id]);
+    if ($ptkp !== '' && !in_array($ptkp, PTKP, true)) throw new Galat('Status PTKP tidak dikenal.');
     // Ejaan yang sama dengan sebelumnya, supaya "sopir" dan "Sopir" tetap satu jabatan.
     $jabatan = strcasecmp($jabatan, 'Sopir') === 0 ? 'Sopir' : (nilai('SELECT jabatan FROM pegawai WHERE jabatan=? COLLATE NOCASE AND id<>? LIMIT 1', [$jabatan, $id]) ?: $jabatan);
-    $isi = [$nama, $jabatan, teks($d, 'hp', 60), mb_strtoupper(teks($d, 'kendaraan', 30)), teks($d, 'catatan'), empty($d['aktif']) ? 0 : 1, $nik];
-    if (!$id) return sisip('INSERT INTO pegawai(nama,jabatan,hp,kendaraan,catatan,aktif,nik) VALUES(?,?,?,?,?,?,?)', $isi);
-    if (!q('UPDATE pegawai SET nama=?,jabatan=?,hp=?,kendaraan=?,catatan=?,aktif=?,nik=? WHERE id=?', [...$isi, $id])->rowCount()) throw new Galat('Pegawai tidak ditemukan.');
+    $isi = [$nama, $jabatan, teks($d, 'hp', 60), mb_strtoupper(teks($d, 'kendaraan', 30)), teks($d, 'catatan'), empty($d['aktif']) ? 0 : 1, $nik, $ptkp];
+    if (!$id) return sisip('INSERT INTO pegawai(nama,jabatan,hp,kendaraan,catatan,aktif,nik,ptkp) VALUES(?,?,?,?,?,?,?,?)', $isi);
+    if (!q('UPDATE pegawai SET nama=?,jabatan=?,hp=?,kendaraan=?,catatan=?,aktif=?,nik=?,ptkp=? WHERE id=?', [...$isi, $id])->rowCount()) throw new Galat('Pegawai tidak ditemukan.');
     return $id;
 }
 

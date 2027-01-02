@@ -93,7 +93,7 @@ function bahan_agen(): array
         WHERE b.batal=0 AND b.jenis='beli' AND b.id NOT IN(SELECT pembelian_id FROM pajak_beli)");
     $dobel = array_flip(faktur_dobel());
     $r = [];
-    foreach (semua("SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN(SELECT pajak_id FROM pajak_beli) ORDER BY tanggal DESC,id LIMIT 100") as $f) {
+    foreach (semua("SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN(SELECT pajak_id FROM pajak_beli) ORDER BY tanggal DESC,id LIMIT 400") as $f) {
         $sama = $pemasok[$f['npwp'] . '|' . $f['penjual']] ?? 0;
         $calon = [];
         foreach ($beli as $b) {
@@ -142,14 +142,18 @@ function terima_saran(array $d): int
 function terima_catatan(array $d): int
 {
     $kunci = teks($d, 'kunci', 80);
+    if (!empty($d['tutup'])) {
+        q('UPDATE catatan_agen SET selesai_waktu=? WHERE kunci=? AND selesai_waktu IS NULL', [sekarang(), $kunci]);
+        return (int) nilai('SELECT id FROM catatan_agen WHERE kunci=?', [$kunci]);
+    }
     $judul = teks($d, 'judul', 120);
     $isi = teks($d, 'isi', 2000);
     if (!preg_match('/^[a-z0-9-]{3,80}$/', $kunci)) throw new Galat('Kunci catatan: huruf kecil, angka, dan tanda minus.');
     if ($judul === '' || $isi === '') throw new Galat('Judul dan isi catatan wajib diisi.');
     $ada = satu('SELECT * FROM catatan_agen WHERE kunci=?', [$kunci]);
-    // Yang sudah ditandai selesai tidak muncul lagi; keadaan baru memakai kunci baru.
-    if ($ada && $ada['selesai_waktu']) throw new Galat('Catatan ini sudah ditandai selesai.');
-    if ($ada) { q('UPDATE catatan_agen SET judul=?,isi=?,waktu=? WHERE id=?', [$judul, $isi, sekarang(), $ada['id']]); return $ada['id']; }
+    // Yang ditandai selesai oleh orang tidak muncul lagi. Yang ditutup asisten sendiri boleh dibuka kembali.
+    if ($ada && $ada['selesai_waktu'] && $ada['selesai_oleh']) throw new Galat('Catatan ini sudah ditandai selesai.');
+    if ($ada) { q('UPDATE catatan_agen SET judul=?,isi=?,waktu=?,selesai_waktu=NULL WHERE id=?', [$judul, $isi, sekarang(), $ada['id']]); return $ada['id']; }
     if (nilai('SELECT COUNT(*) FROM catatan_agen WHERE selesai_waktu IS NULL') >= 20) throw new Galat('Sudah ada 20 catatan yang belum selesai.');
     return sisip('INSERT INTO catatan_agen(kunci,judul,isi,waktu) VALUES(?,?,?,?)', [$kunci, $judul, $isi, sekarang()]);
 }

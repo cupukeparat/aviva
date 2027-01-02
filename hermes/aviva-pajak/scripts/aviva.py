@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -56,26 +57,97 @@ def hitung(faktur):
     return hasil
 
 
-def ringkas(r):
-    """Padatkan agar muat dibaca sekaligus, dan sertakan gabungan yang sudah dihitung."""
-    tanpa = {}
+def rupiah(x):
+    return f'Rp {x:,}'.replace(',', '.')
+
+
+def siapkan(r):
+    """Hitung gabungan nota yang pas untuk tiap faktur."""
     for f in r['faktur']:
-        luar = [c for c in f['calon'] if not c['dalam_batas']]
         f['gabungan_pas'] = hitung(f)
-        f['di_luar_batas'] = {'nota': len(luar), 'jumlah': sum(c['total'] for c in luar)}
-        f['calon'] = [{k: v for k, v in c.items() if k != 'dalam_batas'} for c in f['calon'] if c['dalam_batas']]
-        if not f['gabungan_pas']:
-            t = tanpa.setdefault((f['penjual'], f['tanggal'][:7]), {'penjual': f['penjual'], 'bulan': f['tanggal'][:7], 'jumlah_faktur': 0, 'faktur': []})
-            t['jumlah_faktur'] += 1
-            t['faktur'].append(f"{f['tanggal']} {f['referensi'] or f['nomor']} Rp {f['nilai'][0]:,}".replace(',', '.'))
-    r['tanpa_gabungan_pas'] = list(tanpa.values())
     return r
+
+
+def dekat(f):
+    """Nota dalam batas hari yang nomor fakturnya disebut di referensi, atau totalnya beda paling banyak 2%."""
+    hasil = []
+    for c in f['calon']:
+        if not c['dalam_batas']:
+            continue
+        nomor = re.sub(r'\W', '', c['faktur_pemasok'] or '').lower()
+        sama = len(nomor) >= 4 and nomor in re.sub(r'\W', '', f['referensi'] or '').lower()
+        selisih = min((c['total'] - v for v in f['nilai']), key=abs)
+        if sama or abs(selisih) <= max(f['nilai']) * 0.02:
+            hasil.append({k: c[k] for k in ('id', 'nomor', 'faktur_pemasok', 'tanggal', 'total', 'pemasok')} | {'selisih': selisih, 'nomor_faktur_sama': sama})
+    return sorted(hasil, key=lambda x: (not x['nomor_faktur_sama'], abs(x['selisih'])))[:5]
+
+
+def ringkas(r):
+    """Hanya faktur yang punya petunjuk, supaya keluaran tetap pendek walaupun fakturnya ratusan."""
+    ada = []
+    for f in siapkan(r)['faktur']:
+        d, g = dekat(f), f['gabungan_pas']
+        if g or d:
+            x = {k: f[k] for k in ('id', 'nomor', 'tanggal', 'penjual', 'referensi', 'nilai', 'mungkin_dobel', 'saran_menunggu', 'saran_ditolak')}
+            ada.append(x | {'jumlah_gabungan': f'{len(g)} atau lebih' if len(g) >= 20 else len(g), 'gabungan_pas': g[:5], 'nota_dekat': d})
+    return {'batas_hari': r['batas_hari'], 'faktur_diperiksa': len(r['faktur']), 'tanpa_petunjuk': len(r['faktur']) - len(ada), 'faktur': ada, 'catatan_aktif': r['catatan_aktif']}
+
+
+def daftar_baris(faktur, nama):
+    """Satu baris per faktur; yang tidak muat diringkas per bulan."""
+    baris = [f"{f['tanggal']}, {(f['penjual'] + ', ') if nama else ''}{f['referensi'] or f['nomor']}, {rupiah(f['nilai'][0])}" for f in faktur]
+    if len('\n'.join(baris)) <= 1500:
+        return baris
+    bulan = {}
+    for f in faktur:
+        b = bulan.setdefault(f['tanggal'][:7], [0, 0])
+        b[0] += 1
+        b[1] += f['nilai'][0]
+    return [f'{k}: {a} faktur, {rupiah(t)}' for k, (a, t) in sorted(bulan.items(), reverse=True)][:40]
+
+
+def catatan_kurang(r):
+    """Catatan faktur tanpa nota yang pas, satu per pemasok. Dihitung di sini supaya lengkap dan angkanya benar."""
+    per, lain = {}, []
+    for f in siapkan(r)['faktur']:
+        if f['gabungan_pas'] or f['saran_menunggu']:
+            continue
+        (per.setdefault(f['penjual'], []) if f['pemasok_dikenali'] else lain).append(f)
+    kirim = []
+    for penjual, x in per.items():
+        slug = re.sub(r'[^a-z0-9]+', '-', penjual.lower()).strip('-')[:50]
+        jumlah = sum(f['nilai'][0] for f in x)
+        kirim.append((f"kurang-{slug}-{max(f['tanggal'] for f in x)[:7]}", f'{len(x)} faktur pajak {penjual} belum punya nota yang pas'[:120],
+                      [f'Jumlahnya {rupiah(jumlah)}. Periksa apakah nota pembeliannya sudah dicatat lengkap.'] + daftar_baris(x, False)))
+    if lain:
+        kirim.append((f"kurang-penjual-lain-{max(f['tanggal'] for f in lain)[:7]}", f"{len(lain)} faktur pajak dari {len({f['penjual'] for f in lain})} penjual yang belum dikenali",
+                      ['Penjual ini belum pernah dipasangkan dengan pemasok di aplikasi. Jika ada nota pembeliannya, cocokkan satu faktur lewat tombol Cocokkan.'] + daftar_baris(lain, True)))
+    aktif, baru, hasil = {c['kunci']: c for c in r['catatan_aktif']}, set(), {'dikirim': [], 'tetap': 0, 'sudah_selesai': 0, 'ditutup': 0}
+    for kunci, judul, isi in kirim:
+        baru.add(kunci)
+        isi = '\n'.join(isi)
+        if kunci in aktif and (aktif[kunci]['judul'], aktif[kunci]['isi']) == (judul, isi):
+            hasil['tetap'] += 1
+            continue
+        try:
+            minta('agen-catatan', {'kunci': kunci, 'judul': judul, 'isi': isi})
+            hasil['dikirim'].append(judul)
+        except SystemExit as e:
+            if 'ditandai selesai' not in str(e):
+                raise
+            hasil['sudah_selesai'] += 1
+    for kunci in aktif:
+        if kunci.startswith('kurang-') and kunci not in baru:
+            minta('agen-catatan', {'kunci': kunci, 'tutup': True})
+            hasil['ditutup'] += 1
+    return hasil
 
 
 def utama():
     p = argparse.ArgumentParser(description=__doc__)
     s = p.add_subparsers(dest='kerja', required=True)
     s.add_parser('ambil')
+    s.add_parser('catatan-kurang')
     a = s.add_parser('saran')
     a.add_argument('faktur', type=int)
     a.add_argument('--pembelian', required=True, help='nomor id, dipisah koma')
@@ -87,6 +159,8 @@ def utama():
     o = p.parse_args()
     if o.kerja == 'ambil':
         r = ringkas(minta('agen-pajak'))
+    elif o.kerja == 'catatan-kurang':
+        r = catatan_kurang(minta('agen-pajak'))
     elif o.kerja == 'saran':
         try:
             beli = [int(x) for x in o.pembelian.split(',')]

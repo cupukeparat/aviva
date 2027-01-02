@@ -211,4 +211,6 @@ SQL, <<<'SQL'
 ALTER TABLE pegawai ADD COLUMN nik TEXT NOT NULL DEFAULT '';
 -- di tabel sendiri, supaya daftar pegawai tidak ikut memuat isi fotonya
 CREATE TABLE pegawai_foto(pegawai_id INTEGER PRIMARY KEY REFERENCES pegawai(id) ON DELETE CASCADE, isi BLOB NOT NULL, tanda TEXT NOT NULL);
+SQL, <<<'SQL'
+ALTER TABLE pegawai ADD COLUMN ptkp TEXT NOT NULL DEFAULT '';
 SQL];
