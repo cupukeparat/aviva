@@ -115,6 +115,7 @@ function terima_struk(array $d): bool
     $h = is_array($d['hasil'] ?? null) ? $d['hasil'] : [];
     if (empty($d['ok'])) return (bool) q("UPDATE struk SET status='gagal',pesan=? WHERE id=? AND status='dibaca'", [teks($d, 'pesan', 300) ?: 'Foto tidak bisa dibaca.', $id])->rowCount();
     $tgl = teks($h, 'tanggal', 10);
+    if (preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$#', $tgl, $m)) $tgl = sprintf('%s-%02d-%02d', $m[3], $m[2], $m[1]); // AI kadang menyalin bentuk di struk
     $t = DateTime::createFromFormat('!Y-m-d', $tgl);
     if (!$t || $t->format('Y-m-d') !== $tgl || $tgl > date('Y-m-d')) $tgl = '';
     $jumlah = $h['jumlah'] ?? 0;

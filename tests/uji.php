@@ -401,7 +401,7 @@ tolak(fn() => unggah_struk([], $u), 'Pilih foto', 'tanpa foto');
 $st_a = layani_agen('POST agen-struk', [])['struk'];
 sama([$st_a['id'], strlen(base64_decode($st_a['foto'])), in_array('Gaji', $st_a['jenis'], true), layani_agen('POST agen-struk', [])['struk']], [$st_id, filesize(__DIR__ . '/struk-contoh.jpg'), false, null], 'struk diambil sekali, tanpa gaji');
 $st_b = (int) nilai('SELECT COUNT(*) FROM biaya');
-layani_agen('POST agen-struk-hasil', ['id' => $st_id, 'ok' => true, 'hasil' => ['tanggal' => '2026-12-28', 'toko' => 'SPBU Contoh', 'jumlah' => 250000, 'kategori' => 'BBM dan transportasi', 'metode' => 'tunai', 'catatan' => 'Solar', 'yakin' => 'tinggi']]);
+layani_agen('POST agen-struk-hasil', ['id' => $st_id, 'ok' => true, 'hasil' => ['tanggal' => '28/12/2026', 'toko' => 'SPBU Contoh', 'jumlah' => 250000, 'kategori' => 'BBM dan transportasi', 'metode' => 'tunai', 'catatan' => 'Solar', 'yakin' => 'tinggi']]);
 $st_s = daftar_struk()['menunggu'][0];
 sama([$st_s['status'], $st_s['jumlah'], $st_s['tanggal'], isset($st_s['foto']), (int) nilai('SELECT COUNT(*) FROM biaya')], ['siap', 250000, '2026-12-28', false, $st_b], 'hasil baca menunggu, belum menjadi biaya');
 $st_ok = ['id' => $st_id, 'tanggal' => '2026-12-28', 'toko' => 'SPBU Contoh', 'jumlah' => 251000, 'kategori' => 'BBM dan transportasi', 'metode' => 'tunai'];
