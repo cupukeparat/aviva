@@ -257,4 +257,9 @@ ALTER TABLE pesanan ADD COLUMN tanya_harga INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pesanan ADD COLUMN dijawab INTEGER NOT NULL DEFAULT 0;
 UPDATE pesanan SET dijawab=versi WHERE balasan<>'';
 UPDATE pesanan SET jenis='lain' WHERE status='bukan';
+SQL, <<<'SQL'
+-- hewan yang cocok, dipisah koma. Awalnya hanya diisi dari nama yang menyebut hewannya; sisanya diisi admin
+ALTER TABLE produk ADD COLUMN hewan TEXT NOT NULL DEFAULT '';
+UPDATE produk SET hewan=CASE WHEN nama LIKE '%TREI%' THEN '' WHEN nama LIKE '%AYAM%' OR nama LIKE '%BROILER%' OR nama LIKE '%CHICK%' THEN 'Ayam' WHEN nama LIKE '%BEBEK%' THEN 'Bebek'
+  WHEN nama LIKE '%PUYUH%' THEN 'Puyuh' WHEN nama LIKE '%BABI%' OR nama LIKE '% PIG %' THEN 'Babi' WHEN nama LIKE '%LELE%' THEN 'Lele' WHEN nama LIKE '%MERPATI%' THEN 'Merpati' WHEN nama LIKE '%KITTEN%' THEN 'Kucing' ELSE '' END;
 SQL];

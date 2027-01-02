@@ -250,6 +250,7 @@ try {
         'GET beli' => fn() => faktur_beli($id),
         'GET mutasi' => fn() => semua('SELECT m.*,u.nama AS oleh FROM mutasi m LEFT JOIN pengguna u ON u.id=m.pengguna_id WHERE produk_id=? ORDER BY m.id DESC LIMIT 100', [$id]),
         'POST produk' => fn() => ['id' => simpan_produk($d, $uid)],
+        'POST peruntukan' => fn() => ['ubah' => simpan_peruntukan($d)],
         'POST hapus-produk' => fn() => q('UPDATE produk SET aktif=0,kode=NULL WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,
         'POST hapus-pihak' => fn() => hapus_pihak($d),
         'POST hapus-bayar' => fn() => hapus_bayar((int) ($d['id'] ?? 0)),

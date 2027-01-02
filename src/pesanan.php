@@ -75,7 +75,8 @@ function ambil_pesanan(): array
         return ['pesanan' => ['id' => $p['id'], 'versi' => $p['versi'],
             'pesan' => $pesan,
             'terjawab' => max(0, $p['dijawab'] - ($p['versi'] - count($pesan))), // pesan pertama yang sudah dibalas, hanya sebagai konteks
-            'barang' => array_map(fn($b) => ['id' => $b['id'], 'kode' => $b['kode'] ?? '', 'nama' => $b['nama'], 'satuan' => array_column($b['satuan_jual'], 'nama')], daftar_produk(false)),
+            'kelompok' => kelompok_barang(),
+            'barang' => array_map(fn($b) => ['id' => $b['id'], 'kode' => $b['kode'] ?? '', 'nama' => $b['nama'], 'untuk' => $b['hewan'], 'satuan' => array_column($b['satuan_jual'], 'nama')], daftar_produk(false)),
         ]];
     });
 }
@@ -87,7 +88,15 @@ function terima_hasil_pesanan(array $d): bool
     if (empty($d['ok'])) return (bool) q("UPDATE pesanan SET status='gagal',pesan=? WHERE id=? AND versi=? AND status='dibaca'", [teks($d, 'pesan', 300) ?: 'Pesan tidak bisa dibaca.', $id, $versi])->rowCount();
     $h = is_array($d['hasil'] ?? null) ? $d['hasil'] : [];
     $item = baca_barang($h['item'] ?? null);
-    $tanya = baca_barang($h['tanya'] ?? null);
+    $tanya = [];
+    foreach (array_slice(is_array($h['tanya'] ?? null) ? $h['tanya'] : [], 0, 10) as $i) { // satu pertanyaan bisa cocok dengan beberapa barang
+        if (!is_array($i)) continue;
+        $kel = array_values(array_filter(kelompok_barang(), fn($k) => strcasecmp($k, teks($i, 'kelompok', 60)) === 0))[0] ?? null;
+        if ($kel !== null) { $tanya[] = ['jenis' => 'kelompok', 'nama' => $kel]; continue; }
+        $cocok = baca_barang(array_map(fn($b) => ['barang' => $b] + $i, array_slice(array_values(array_unique(array_filter((array) ($i['barang'] ?? 0), 'is_numeric'))) ?: [0], 0, 10)));
+        array_push($tanya, ...(array_filter($cocok, fn($x) => $x['produk_id']) ?: array_slice($cocok, 0, 1)));
+    }
+    foreach (['tanya_daftar' => 'daftar', 'tanya_pesanan' => 'pesanan'] as $k => $v) if (($h[$k] ?? false) === true) $tanya[] = ['jenis' => $v];
     $harga = ($h['tanya_harga'] ?? false) === true ? 1 : 0;
     $yakin = in_array($h['yakin'] ?? null, YAKIN, true) ? $h['yakin'] : 'rendah';
     $jenis = $item || ($h['jenis'] ?? '') === 'pesanan' ? 'pesanan' : 'lain';
@@ -133,15 +142,56 @@ function barang_kosong(array $item): array
     return array_values($r);
 }
 
-/** Tersedia, kosong, atau dicek admin. Angka stok tidak pernah disebut, dan stok yang meragukan selalu diserahkan ke admin. */
+/** Dijawab langsung tanpa menyebut angka stok. Yang diserahkan ke admin hanya barang yang stoknya belum pernah dicatat. */
 function jawab_stok(array $i, bool $yakin): array
 {
     $b = $i['produk_id'] ? satu('SELECT id,nama,stok,jasa,EXISTS(SELECT 1 FROM mutasi m WHERE m.produk_id=p.id) AS dicatat FROM produk p WHERE id=? AND aktif=1', [$i['produk_id']]) : null;
     if (!$b) return ['', true];
-    if ($b['jasa'] || !$b['dicatat'] || !$yakin) return ["{$b['nama']}: sedang dicek admin.", true];
+    if ($b['jasa']) return ["{$b['nama']}: tersedia.", false];
+    if (!$b['dicatat'] || !$yakin) return ["{$b['nama']}: sedang dicek admin.", true];
     if ($b['stok'] <= 0) return ["{$b['nama']}: mohon maaf, sedang kosong.", false];
     $isi = (float) ($i['satuan_id'] ? nilai('SELECT isi FROM satuan_jual WHERE id=?', [$i['satuan_id']]) : nilai('SELECT MAX(isi) FROM satuan_jual WHERE produk_id=?', [$b['id']]));
-    return max(1, $i['qty']) * max($isi, 0.001) <= $b['stok'] ? ["{$b['nama']}: tersedia.", false] : ["{$b['nama']}: sedang dicek admin.", true];
+    return $i['qty'] * max($isi, 0.001) <= $b['stok'] ? ["{$b['nama']}: tersedia.", false] : ["{$b['nama']}: tersedia, jumlahnya akan dipastikan admin.", true];
+}
+
+/** Yang bisa ditanyakan sebagai kelompok: hewan dan kategori (kebanyakan merek). @return string[] */
+function kelompok_barang(): array
+{
+    $r = [];
+    foreach (semua("SELECT DISTINCT hewan FROM produk WHERE aktif=1 AND hewan<>''") as $x) foreach (explode(', ', $x['hewan']) as $h) $r[$h] = $h;
+    foreach (semua("SELECT DISTINCT kategori FROM produk WHERE aktif=1 AND kategori NOT IN('','Umum')") as $x) $r[$x['kategori']] = $x['kategori'];
+    return array_values($r);
+}
+
+function jawab_kelompok(string $nama): array
+{
+    $ada = [];
+    $ragu = false;
+    foreach (semua('SELECT p.nama,p.kategori,p.hewan,p.stok,EXISTS(SELECT 1 FROM mutasi m WHERE m.produk_id=p.id) AS dicatat FROM produk p WHERE aktif=1 AND jasa=0 ORDER BY p.nama') as $b) {
+        $hewan = in_array($nama, explode(', ', $b['hewan']), true) && stripos($b['kategori'], 'obat') === false;
+        if (!$hewan && strcasecmp($b['kategori'], $nama) !== 0) continue;
+        if ($b['dicatat'] && $b['stok'] > 0) $ada[] = $b['nama'];
+        elseif (!$b['dicatat']) $ragu = true;
+    }
+    if (!$ada) return $ragu ? ["$nama: sedang dicek admin.", true] : ["$nama: mohon maaf, sedang kosong.", false];
+    return ["$nama, yang tersedia:\n- " . implode("\n- ", array_slice($ada, 0, 40)) . (count($ada) > 40 ? "\n- dan lainnya" : ''), false];
+}
+
+/** Semua nama barang yang ada stoknya, dikelompokkan per kategori. */
+function jawab_daftar(): array
+{
+    $r = [];
+    foreach (semua('SELECT p.nama,p.kategori FROM produk p WHERE aktif=1 AND jasa=0 AND stok>0 AND EXISTS(SELECT 1 FROM mutasi m WHERE m.produk_id=p.id) ORDER BY p.kategori,p.nama LIMIT 150') as $b) $r[in_array($b['kategori'], ['', 'Umum'], true) ? 'Lainnya' : $b['kategori']][] = $b['nama'];
+    if (!$r) return ['Daftar barang sedang dicek admin.', true];
+    if (isset($r['Lainnya'])) { $x = $r['Lainnya']; unset($r['Lainnya']); $r['Lainnya'] = $x; }
+    return ["Barang yang tersedia:\n\n" . implode("\n\n", array_map(fn($k, $v) => "*$k*\n" . implode(', ', $v), array_keys($r), $r)), false];
+}
+
+function jawab_pesanan(array $p): array
+{
+    if ($p['jenis'] === 'pesanan') return ['Pesanan Bapak/Ibu sudah kami catat dan sedang diproses admin.', true];
+    $n = nilai("SELECT j.nomor FROM pesanan p JOIN penjualan j ON j.id=p.penjualan_id WHERE p.nomor=? AND p.status='setuju' AND j.batal=0 AND p.putus_waktu>=? ORDER BY p.putus_waktu DESC LIMIT 1", [$p['nomor'], menit_lalu(1440 * 14)]);
+    return [$n ? "Pesanan terakhir Bapak/Ibu sudah dibuatkan nota $n. Kelanjutannya akan dikabari admin." : 'Pesanan Bapak/Ibu sedang dicek admin.', true];
 }
 
 /** Kalimatnya dari Pengaturan, nama barang dan stoknya dari aplikasi, tidak pernah dari AI. */
@@ -158,8 +208,8 @@ function susun_balasan(array $p): array
     $baris = [];
     $admin = false; // masih ada yang dijanjikan dijawab admin
     foreach (json_decode($p['tanya'], true) ?: [] as $i) {
-        [$t, $a] = jawab_stok($i, $yakin);
-        $baris[] = $t ?: 'Barang yang ditanyakan sedang dicek admin.';
+        [$t, $a] = match ($i['jenis'] ?? '') { 'kelompok' => jawab_kelompok($i['nama']), 'daftar' => jawab_daftar(), 'pesanan' => jawab_pesanan($p), default => jawab_stok($i, $yakin) };
+        $baris[] = $t ?: 'Barang yang ditanyakan belum ada di daftar kami, admin akan memastikannya.';
         $admin = $admin || $a;
     }
     if ($p['tanya_harga']) { $baris[] = 'Harga akan dijawab admin.'; $admin = true; }

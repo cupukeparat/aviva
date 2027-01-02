@@ -107,9 +107,28 @@ function simpan_produk(array $d, int $user): int
             $stok = jumlah_masuk($d, 'stok', 'Stok awal', true);
             if ($stok > 0 && empty($d['jasa'])) catat_mutasi($id, 'awal', $stok, 'Stok awal', $user);
         }
+        if (isset($d['hewan'])) q('UPDATE produk SET hewan=? WHERE id=?', [rapikan_hewan(teks($d, 'hewan', 100)), $id]);
         q('DELETE FROM satuan_jual WHERE produk_id=?', [$id]);
         foreach ($jual as $j) q('INSERT INTO satuan_jual(produk_id,nama,isi,harga) VALUES(?,?,?,?)', [$id, ...$j]);
         return $id;
+    });
+}
+
+/** "ayam, Bebek,ayam" menjadi "Ayam, Bebek". */
+function rapikan_hewan(string $s): string
+{
+    $r = [];
+    foreach (explode(',', $s) as $x) if (($x = trim(preg_replace('/\s+/', ' ', $x))) !== '') $r[mb_strtolower($x)] = mb_strtoupper(mb_substr($x, 0, 1)) . mb_strtolower(mb_substr($x, 1));
+    return implode(', ', $r);
+}
+
+/** Peruntukan banyak barang sekaligus; isi = [id produk => hewan]. */
+function simpan_peruntukan(array $d): int
+{
+    return transaksi(function () use ($d) {
+        $n = 0;
+        foreach (array_slice(is_array($d['isi'] ?? null) ? $d['isi'] : [], 0, 2000, true) as $id => $v) $n += q('UPDATE produk SET hewan=? WHERE id=? AND hewan<>?', [$h = rapikan_hewan(is_string($v) ? mb_substr($v, 0, 100) : ''), (int) $id, $h])->rowCount();
+        return $n;
     });
 }
 
