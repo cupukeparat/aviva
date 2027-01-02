@@ -25,7 +25,7 @@ async function api(r, data, q = {}) {
   let res, j;
   try { res = await fetch('api.php?' + new URLSearchParams({ r, ...q }), opsi); tandai(false); } catch { tandai(true); throw new Error('Tidak tersambung ke server. Periksa jaringan lalu coba lagi.'); }
   try { j = await res.json(); } catch { throw new Error('Server memberi jawaban yang tidak terbaca.'); }
-  if (res.status === 401) { if (S.saya) { S.saya = null; } gerbang(j.baru); throw new Error(j.galat); }
+  if (res.status === 401) { pakaiLogo(j.logo); if (S.saya) { S.saya = null; } gerbang(j.baru); throw new Error(j.galat); }
   if (!res.ok) throw new Error(j.galat);
   return j;
 }
@@ -72,7 +72,7 @@ const S = { saya: null, produk: [], pelanggan: [], pemasok: [], sopir: [], setel
 const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', sj: null, klien: acak() });
 let K = notaBaru();
 const admin = () => S.saya?.peran === 'admin', bisa = k => !!S.saya?.menu?.includes(k);
-async function segarkan() { Object.assign(S, await api('awal')); document.title = 'Kasir ' + S.setelan.toko; }
+async function segarkan() { Object.assign(S, await api('awal')); pakaiLogo(S.setelan.logo); document.title = 'Kasir ' + S.setelan.toko; }
 
 /* ---------- ikon & tema ---------- */
 const IKON = {
@@ -93,7 +93,10 @@ const IKON = {
   karung: '<path d="M6 9h12l2 12H4zM8 9L7 3h10l-1 6"/><path d="M12 18v-5M12 15.5c-1.800 0-2.600-.9-2.600-2.300M12 15.5c1.800 0 2.600-.9 2.600-2.300"/>',
 };
 const ikon = k => new Aman(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IKON[k]}</svg>`);
-const logo = h`<span class="logo">${ikon('karung')}</span>`;
+let tandaLogo = ''; // kosong: pakai logo bawaan
+const logo = () => tandaLogo ? h`<span class="logo unggah"><img src="api.php?r=logo&t=${tandaLogo}" alt=""></span>` : h`<span class="logo">${ikon('karung')}</span>`;
+const IKON_TAB = $('link[rel=icon]').href;
+function pakaiLogo(t) { tandaLogo = t || ''; $('link[rel=icon]').href = tandaLogo ? 'api.php?r=logo&t=' + tandaLogo : IKON_TAB; }
 const tombolTema = () => h`<button type="button" class="t sm temabtn" data-tema aria-label="Ganti tampilan, sekarang ${Tema.nama()}">${ikon('tema')}<span>Tampilan: ${Tema.nama()}</span></button>`;
 const pasangTema = a => $('[data-tema]', a).onclick = e => { Tema.ganti(); const b = e.currentTarget; $('span', b).textContent = 'Tampilan: ' + Tema.nama(); b.setAttribute('aria-label', 'Ganti tampilan, sekarang ' + Tema.nama()); };
 
@@ -101,7 +104,7 @@ const pasangTema = a => $('[data-tema]', a).onclick = e => { Tema.ganti(); const
 function gerbang(baru) {
   if ($('#dialog').open) $('#dialog').close();
   const a = $('#app'); a.className = '';
-  isi(a, h`<div class="gerbang">${logo}<h1>Aviva Putra Ndeso</h1><p class="redup">${baru ? 'Buat akun admin pertama untuk pemilik toko.' : 'Toko pakan ternak · masuk untuk mulai bertugas'}</p>${tombolTema()}
+  isi(a, h`<div class="gerbang">${logo()}<h1>Aviva Putra Ndeso</h1><p class="redup">${baru ? 'Buat akun admin pertama untuk pemilik toko.' : 'Toko pakan ternak · masuk untuk mulai bertugas'}</p>${tombolTema()}
     <form class="kotak"><div class="salah" role="alert"></div>
     ${baru && h`<label>Nama<input name="nama" required autocomplete="name"></label>`}
     <label>Nama pengguna<input name="username" required autocapitalize="none" autocomplete="username"></label>
@@ -125,7 +128,7 @@ function buka() {
   if (!HAL[k] || !bisa(k)) k = Object.keys(HAL).find(bisa);
   const a = $('#app'); a.className = 'masuk';
   const nama = S.saya.nama;
-  isi(a, h`<div class="menu"><div class="merek">${logo}<div><b>${S.setelan.toko}</b><small>Toko pakan ternak</small></div></div><nav aria-label="Menu">${Object.entries(HAL).filter(x => bisa(x[0])).map(([id, [nm]]) =>
+  isi(a, h`<div class="menu"><div class="merek"><span class="tempatlogo">${logo()}</span><div><b>${S.setelan.toko}</b><small>Toko pakan ternak</small></div></div><nav aria-label="Menu">${Object.entries(HAL).filter(x => bisa(x[0])).map(([id, [nm]]) =>
     h`<a href="#/${id}" ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span></a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Karyawan'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
   pasangTema(a);
   const kini = $('[aria-current]', a); kini.parentNode.scrollLeft = kini.offsetLeft - 40;
@@ -296,7 +299,7 @@ function suratJalan(j) {
   const s = j.surat_jalan, x = j.item.filter(i => !i.jasa).map(barisSj), jml = k => x.reduce((a, b) => a + (b[k] || 0), 0);
   const koma = v => v === null ? '' : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(v), hal = Math.ceil(x.length / BARIS_SJ), ket = (a, b) => h`<div class="sjket"><span>${a}</span><span>: ${b}</span></div>`;
   return h`${Array.from({ length: hal }, (_, p) => h`<div class="sj">
-    <div class="sjkepala"><div>${logo}</div><b class="sjjudul">SURAT JALAN</b><div class="k kecil">${hal > 1 && `Halaman ${p + 1} dari ${hal}`}</div>
+    <div class="sjkepala"><div>${logo()}</div><b class="sjjudul">SURAT JALAN</b><div class="k kecil">${hal > 1 && `Halaman ${p + 1} dari ${hal}`}</div>
       <div><b>${S.setelan.toko}</b><div>${S.setelan.alamat}</div>${S.setelan.hp && h`<div>Telp: ${S.setelan.hp}</div>`}</div>
       <div>${ket('Tanggal', `${tgl(s.waktu)} ${jam(s.waktu)}`)}${ket('Kepada Yth', h`<b>${s.penerima}</b>`)}${ket('No. Kendaraan', s.kendaraan)}${ket('Alamat', s.alamat)}</div>
       <div>${ket('No', s.nomor)}${ket('Nota', j.nomor)}${ket('Pengemudi', s.sopir)}${ket('HP', s.hp)}</div></div>
@@ -310,7 +313,9 @@ function suratJalan(j) {
 function cetak(isinya, kelas, kertas = '') {
   const s = isi($('#struk'), isinya); s.className = kelas;
   let g = $('#kertas'); if (!g) { g = document.createElement('style'); g.id = 'kertas'; document.head.append(g); }
-  g.textContent = kertas; print();
+  g.textContent = kertas;
+  const gb = $$('img', s); if (!gb.length) return print();
+  Promise.all(gb.map(i => i.decode().catch(() => {}))).then(() => print()); // logo harus sudah termuat
 }
 const cetakSj = j => cetak(suratJalan(j), 'a5', '@page{size:210mm 148mm;margin:6mm 9mm}');
 const formSj = j => pasangSj(formDialog(j.surat_jalan ? 'Ubah surat jalan' : 'Buat surat jalan', h`<p>Untuk nota ${j.nomor}. Dicetak setengah A4, tanpa harga.</p>${isianSj(j.surat_jalan || { penerima: j.pelanggan, alamat: j.pelanggan_alamat, hp: j.pelanggan_hp })}`,
@@ -914,6 +919,21 @@ async function halPegawai() {
 
 /* ---------- pengaturan ---------- */
 const BAWAAN = ['kasir', 'nota', 'barang', 'pelanggan'];
+/** Gambar apa pun yang bisa dibuka browser, diperkecil ke 600 px. Latar tembus pandang dipertahankan selama ukurannya wajar. */
+async function kecilkanLogo(berkas) {
+  const u = URL.createObjectURL(berkas), g = new Image(); g.src = u;
+  try { await g.decode(); } catch { throw new Error('Gambar tidak terbaca. Pakai PNG, JPG, atau SVG.'); } finally { URL.revokeObjectURL(u); }
+  const w = g.naturalWidth || 600, t = g.naturalHeight || 600, k = Math.min(1, 600 / Math.max(w, t)), c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(t * k)); x.drawImage(g, 0, 0, c.width, c.height);
+  const png = c.toDataURL('image/png'); if (png.length < 900000) return png;
+  x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .9);
+}
+function gambarLogo(a) {
+  isi(a, h`<h2>Logo toko</h2><div class="salah" role="alert"></div><div class="isifoto"><span class="pratinjau">${logo()}</span><div><label class="t sm" for="berkaslogo">${tandaLogo ? 'Ganti logo' : 'Unggah logo'}</label><input type="file" id="berkaslogo" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="samar">${tandaLogo && h`<button type="button" class="tautan merah" id="hapuslogo">Pakai logo bawaan</button>`}</div></div><p class="kecil redup">Tampil di menu, halaman masuk, dan surat jalan. Paling bagus PNG dengan latar tembus pandang.</p>`);
+  const simpan = async isinya => { await api('logo', { logo: isinya }); await segarkan(); isi($('.merek .tempatlogo'), logo()); gambarLogo(a); kabar(isinya ? 'Logo disimpan.' : 'Kembali ke logo bawaan.'); };
+  $('#berkaslogo', a).onchange = e => aksi(null, async () => { const f = e.target.files[0]; if (f) await simpan(await kecilkanLogo(f)); }, $('.salah', a));
+  if ($('#hapuslogo', a)) $('#hapuslogo', a).onclick = e => aksi(e.target, () => simpan(''), $('.salah', a));
+}
 async function gambarAgen(a, kunci) {
   const s = await api('kunci-agen');
   isi(a, h`<h2>Asisten AI (Hermes)</h2><div class="salah" role="alert"></div><p>Dengan kunci ini, Hermes bisa membaca faktur pajak yang belum cocok dan pembelian, lalu mengirim saran pasangan dan catatan. Hermes tidak bisa menyimpan pasangan, mengubah data, atau melihat penjualan dan pelanggan.</p>
@@ -947,10 +967,12 @@ async function halAtur() {
     <form class="kotak" id="toko"><h2>Toko dan struk</h2><div class="salah" role="alert"></div><label>Nama toko<input name="toko" required value="${s.toko}"></label><label>Alamat<input name="alamat" value="${s.alamat}"></label><label>Nomor HP<input name="hp" value="${s.hp}"></label><label>Kalimat penutup struk<input name="kaki" value="${s.kaki}"></label>
       <label>Lebar kertas struk<select name="kertas"><option value="80">80 mm</option><option value="58" ${s.kertas === '58' ? h`selected` : ''}>58 mm</option></select></label><label>Pencocokan pajak: cari pembelian berapa hari sebelum tanggal faktur<input name="pajak_hari" type="number" inputmode="numeric" min="0" max="365" step="1" required value="${s.pajak_hari}"><span class="kecil redup">Pembelian di hari yang sama ikut dicari. Isi 0 untuk hari yang sama saja. Pasangan yang sudah disimpan tidak berubah.</span></label><label class="cek"><input type="checkbox" name="stok_minus" value="1" ${s.stok_minus === '1' ? h`checked` : ''}>Boleh menjual walau stok di catatan kurang</label><button class="t utama">Simpan</button></form>
     <section class="kotak"><h2>Pengguna</h2><div class="tabel" style="margin-bottom:1rem"><table><tbody>${orang.map(o => h`<tr><td><b>${o.nama}</b><div class="kecil redup">${o.username}</div></td><td>${o.peran === 'admin' ? 'Admin' : 'Karyawan'}<div class="kecil redup">${o.peran === 'admin' ? 'Semua menu' : o.menu.map(k => HAL[k][0]).join(', ')}</div>${!o.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="k"><button class="tautan" data-o="${o.id}">Ubah</button></td></tr>`)}</tbody></table></div><button class="t" id="orang">Tambah pengguna</button><p class="kecil redup" style="margin-top:.7rem">Admin membuka semua menu. Karyawan hanya membuka menu yang dicentang. Membatalkan nota, menghapus data, mengubah barang dan stok, serta Pengaturan tetap hanya untuk admin.</p></section>
+    <section class="kotak" id="logotoko"></section>
     <section class="kotak" id="fonnte"></section>
     <section class="kotak" id="agen"></section>
     <section class="kotak"><h2>Impor dari Accurate</h2><p>Pilih sekaligus: Daftar Barang, Daftar Pelanggan, Daftar Pemasok, Rincian Penjualan per Pelanggan, dan Rincian Pembelian per Pemasok (.xlsx).</p><p class="kecil redup">Bisa diulang dengan ekspor terbaru selama belum ada transaksi di aplikasi ini. Data impor sebelumnya akan diganti.</p><div class="salah" role="alert"></div><label>Berkas<input type="file" id="berkas" multiple accept=".xlsx"></label><button class="t" id="periksa">Periksa berkas</button><div id="hasil"></div></section>
     <section class="kotak"><h2>Cadangan data</h2><p>Unduh seluruh data toko secara rutin, lalu simpan di tempat lain.</p><a class="t" style="display:inline-block;text-decoration:none;color:inherit" href="api.php?r=cadangan">Unduh cadangan</a></section></div>`);
+  gambarLogo($('#logotoko', m));
   aksi(null, () => gambarFonnte($('#fonnte', m)));
   aksi(null, () => gambarAgen($('#agen', m)));
   $('#toko', m).onsubmit = e => { e.preventDefault(); const f = e.target; aksi($('.utama', f), async () => { await api('setelan', { stok_minus: '0', ...Object.fromEntries(new FormData(f)) }); await segarkan(); buka(); kabar('Pengaturan disimpan.'); }, $('.salah', f)); };

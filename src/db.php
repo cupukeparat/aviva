@@ -216,4 +216,7 @@ ALTER TABLE pegawai ADD COLUMN ptkp TEXT NOT NULL DEFAULT '';
 SQL, <<<'SQL'
 ALTER TABLE pegawai ADD COLUMN kawin TEXT NOT NULL DEFAULT '';
 UPDATE pegawai SET kawin='Kawin' WHERE ptkp LIKE 'K/%';
+SQL, <<<'SQL'
+-- tandanya ada di setelan.logo; isinya di sini supaya setelan tetap ringan
+CREATE TABLE gambar(kunci TEXT PRIMARY KEY, isi BLOB NOT NULL, tipe TEXT NOT NULL);
 SQL];

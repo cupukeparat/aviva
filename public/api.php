@@ -102,10 +102,10 @@ function ekspor(array $g): never
 }
 
 /** Hanya lewat sini, setelah hak menu diperiksa; foto tidak punya alamat yang bisa dibuka umum. */
-function kirim_foto(string $isi): never
+function kirim_foto(string $isi, string $tipe = 'image/jpeg', string $simpan = 'private, no-store'): never
 {
-    header('Content-Type: image/jpeg');
-    header('Cache-Control: private, no-store');
+    header('Content-Type: ' . $tipe);
+    header('Cache-Control: ' . $simpan);
     header('X-Content-Type-Options: nosniff');
     header('Content-Length: ' . strlen($isi));
     echo $isi;
@@ -158,10 +158,16 @@ try {
     if ($post && $r === 'masuk') kirim(masuk($d));
     if ($post && $r === 'keluar') { $_SESSION = []; session_destroy(); kirim(['ok' => true]); }
 
+    if (!$post && $r === 'logo') { // tampil juga di halaman masuk
+        session_write_close();
+        $g = satu("SELECT isi,tipe FROM gambar WHERE kunci='logo'");
+        $g ? kirim_foto($g['isi'], $g['tipe'], 'private, max-age=604800') : kirim(['galat' => 'Belum ada logo.'], 404);
+    }
+
     $saya = satu('SELECT * FROM pengguna WHERE id=? AND aktif=1', [(int) ($_SESSION['id'] ?? 0)]);
     if ($saya && ($_SESSION['cap'] ?? '') !== md5($saya['sandi'])) $saya = null;
     session_write_close();
-    if (!$saya) kirim(['galat' => 'Silakan masuk.', 'baru' => $baru], 401);
+    if (!$saya) kirim(['galat' => 'Silakan masuk.', 'baru' => $baru, 'logo' => setelan()['logo'] ?? ''], 401);
     $uid = $saya['id'];
     $admin = $saya['peran'] === 'admin';
     $menu = menu_pengguna($saya);
@@ -231,6 +237,7 @@ try {
             foreach (['toko', 'alamat', 'hp', 'kaki', 'stok_minus', 'kertas'] as $k) q('UPDATE setelan SET nilai=? WHERE kunci=?', [teks($d, $k), $k]);
             if (isset($d['pajak_hari'])) simpan_hari_pajak($d['pajak_hari']);
         },
+        'POST logo' => fn() => ['logo' => simpan_logo($d['logo'] ?? null)],
         'POST stok-lama' => fn() => simpan_stok_lama($d),
         'GET saran-pajak' => fn() => daftar_saran(),
         'GET cek-agen' => fn() => keadaan_cek(),

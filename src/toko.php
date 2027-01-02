@@ -34,6 +34,28 @@ function metode(array $d): string
 function kunci_klien(array $d): ?string { return teks($d, 'klien_id', 64) ?: null; }
 function setelan(): array { return array_column(semua('SELECT * FROM setelan'), 'nilai', 'kunci') + ['pajak_hari' => '10', 'tempo_hari' => '30', 'pesan_tagih' => PESAN_TAGIH]; }
 
+/** Logo dikirim browser sudah diperkecil, PNG atau JPEG. Kosong berarti kembali ke logo bawaan. */
+function simpan_logo(mixed $s): string
+{
+    if (!is_string($s)) throw new Galat('Logo tidak terbaca. Pilih gambar lain.');
+    return transaksi(function () use ($s) {
+        q("DELETE FROM gambar WHERE kunci='logo'");
+        q("DELETE FROM setelan WHERE kunci='logo'");
+        if ($s === '') return '';
+        $isi = preg_match('#^data:image/(?:png|jpeg);base64,([A-Za-z0-9+/=]+)$#', $s, $m) ? (string) base64_decode($m[1], true) : '';
+        $u = $isi === '' ? false : @getimagesizefromstring($isi);
+        if (!$u || !in_array($u[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) throw new Galat('Logo tidak terbaca. Pilih gambar lain.');
+        if (strlen($isi) > 1_000_000 || max($u[0], $u[1]) > 1200) throw new Galat('Logo terlalu besar.');
+        $t = substr(hash('sha256', $isi), 0, 12);
+        $p = db()->prepare("INSERT INTO gambar(kunci,isi,tipe) VALUES('logo',?,?)");
+        $p->bindValue(1, $isi, PDO::PARAM_LOB);
+        $p->bindValue(2, $u[2] === IMAGETYPE_PNG ? 'image/png' : 'image/jpeg');
+        $p->execute();
+        q("INSERT INTO setelan VALUES('logo',?)", [$t]);
+        return $t;
+    });
+}
+
 /* ---------- Produk & stok ---------- */
 
 function daftar_produk(bool $admin): array
