@@ -363,11 +363,12 @@ sama([$sj(['sopir_id' => 'lain', 'sopir' => 'joko'])['surat_jalan']['sopir_id'],
 tolak(fn() => $sj(['sopir_id' => (string) $gd]), 'tidak ada di daftar', 'pegawai gudang bukan sopir');
 $jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
 $fp = fn() => array_column(daftar_pegawai(['dari' => date('Y-m-d'), 'sampai' => date('Y-m-d')])['pegawai'], null, 'id')[$gd];
-simpan_pegawai(['id' => $gd, 'nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1, 'nik' => '3500 0000 0000 0001', 'foto' => $jpg, 'ptkp' => 'K/2']);
+simpan_pegawai(['id' => $gd, 'nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1, 'nik' => '3500 0000 0000 0001', 'foto' => $jpg, 'ptkp' => 'K/2', 'kawin' => 'Kawin']);
 sama([$fp()['nik'], strlen($fp()['foto']), foto_pegawai($gd)], ['3500000000000001', 12, base64_decode(explode(',', $jpg)[1])], 'NIK dan foto tersimpan');
 simpan_pegawai(['id' => $gd, 'nama' => 'Tono', 'jabatan' => 'Gudang', 'aktif' => 1]);
 tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'ptkp' => 'K/9']), 'PTKP', 'PTKP salah');
-sama([$fp()['nik'], strlen($fp()['foto']), $fp()['ptkp']], ['3500000000000001', 12, 'K/2'], 'NIK, foto, dan PTKP tidak hilang saat tidak dikirim');
+tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'kawin' => 'x']), 'Status kawin', 'status kawin salah');
+sama([$fp()['nik'], strlen($fp()['foto']), $fp()['ptkp'], $fp()['kawin']], ['3500000000000001', 12, 'K/2', 'Kawin'], 'NIK, foto, dan PTKP tidak hilang saat tidak dikirim');
 foreach ([['nik' => '123'], ['nik' => '35000000000000ab']] as $x) tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir'] + $x), '16 angka', 'NIK salah');
 tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'nik' => '3500000000000001']), 'sudah dipakai', 'NIK dobel');
 foreach (['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 'x'] as $x) tolak(fn() => simpan_pegawai(['nama' => 'Baru', 'jabatan' => 'Kasir', 'foto' => $x]), 'tidak terbaca', 'foto salah');
