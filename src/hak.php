@@ -28,6 +28,7 @@ const HAK = [
     'POST opname' => ['opname'],
     'GET pegawai' => ['pegawai'],
     'POST pegawai' => ['pegawai'],
+    'GET foto-pegawai' => ['pegawai'],
     'GET biaya' => ['biaya'],
     'POST biaya' => ['biaya'],
     'GET laporan' => ['dashboard', 'laporan'],

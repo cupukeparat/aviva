@@ -207,4 +207,8 @@ CREATE INDEX i_saran ON saran_pajak(pajak_id,status);
 CREATE TABLE catatan_agen(
   id INTEGER PRIMARY KEY, kunci TEXT NOT NULL UNIQUE, judul TEXT NOT NULL, isi TEXT NOT NULL, waktu TEXT NOT NULL,
   selesai_waktu TEXT, selesai_oleh INTEGER REFERENCES pengguna(id));
+SQL, <<<'SQL'
+ALTER TABLE pegawai ADD COLUMN nik TEXT NOT NULL DEFAULT '';
+-- di tabel sendiri, supaya daftar pegawai tidak ikut memuat isi fotonya
+CREATE TABLE pegawai_foto(pegawai_id INTEGER PRIMARY KEY REFERENCES pegawai(id) ON DELETE CASCADE, isi BLOB NOT NULL, tanda TEXT NOT NULL);
 SQL];

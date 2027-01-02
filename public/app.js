@@ -45,7 +45,7 @@ function dialog(judul, badan, lebar) {
   isi(d, h`<header><h2>${judul}</h2><button type="button" class="silang" data-tutup aria-label="Tutup" title="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="salah" role="alert"></div>${badan}`);
   if (!d.open) {
     d.showModal();
-    $('header ~ * :is(input:not([type=hidden]),select,textarea,button:not(.bahaya)):not(:disabled)', d)?.focus({ preventScroll: true }); // bukan tombol silang atau tombol batal
+    $('header ~ * :is(input:not([type=hidden],[type=file]),select,textarea,button:not(.bahaya,.tautan)):not(:disabled)', d)?.focus({ preventScroll: true }); // bukan tombol silang atau tombol batal
   }
   d.scrollTop = 0;
   $$('[data-tutup]', d).forEach(b => b.onclick = () => d.close());
@@ -853,13 +853,29 @@ async function halLaporan() {
 /* ---------- pegawai ---------- */
 const JABATAN = ['Sopir', 'Kernet', 'Kasir', 'Gudang', 'Sales', 'Admin'];
 let sopirPilih = '';
+const fotoPg = (p, besar) => p.foto ? h`<img class="foto ${besar}" src="api.php?r=foto-pegawai&id=${p.id}&t=${p.foto}" alt="Foto ${p.nama}">` : h`<span class="foto ${besar}" aria-hidden="true">${(p.nama || '').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase() || ikon('pegawai')}</span>`;
+/** Foto dari HP bisa belasan MB: dipotong persegi dan diperkecil di browser sebelum dikirim. */
+async function kecilkanFoto(berkas) {
+  let g; try { g = await createImageBitmap(berkas, { imageOrientation: 'from-image' }); } catch { throw new Error('Foto tidak terbaca. Pakai foto JPG atau PNG.'); }
+  const s = Math.min(g.width, g.height), u = Math.min(s, 600), c = document.createElement('canvas'), k = c.getContext('2d');
+  c.width = c.height = u; k.fillStyle = '#fff'; k.fillRect(0, 0, u, u);
+  k.drawImage(g, (g.width - s) / 2, (g.height - s) / 2, s, s, 0, 0, u, u); g.close();
+  return c.toDataURL('image/jpeg', .85);
+}
 async function halPegawai() {
   const m = utama(); let r;
   const form = (p = { aktif: 1, jabatan: '' }) => {
+    let foto; // undefined: tidak diubah, '': dihapus
     const pilihan = [...new Set([...JABATAN, ...r.pegawai.map(x => x.jabatan)])];
-    const d = formDialog(p.id ? 'Ubah pegawai' : 'Tambah pegawai', h`<label>Nama<input name="nama" required value="${p.nama}"></label><label>Jabatan<select name="jabatan" required><option value="">Pilih jabatan</option>${pilihan.map(x => h`<option value="${x}" ${x === p.jabatan ? h`selected` : ''}>${x}</option>`)}<option value="+">Jabatan lain…</option></select></label><label data-lain hidden>Tulis jabatannya<input name="jabatan_lain" maxlength="40"></label><p class="kecil redup">Hanya jabatan Sopir yang muncul di pilihan surat jalan.</p>
+    const d = formDialog(p.id ? 'Ubah pegawai' : 'Tambah pegawai', h`<div class="isifoto"><span id="fotokini">${fotoPg(p, 'besar')}</span><div><label class="t sm" for="berkasfoto">${p.foto ? 'Ganti foto' : 'Pilih foto'}</label><input type="file" id="berkasfoto" accept="image/*" class="samar"><button type="button" class="tautan merah" id="hapusfoto" ${!p.foto && h`hidden`}>Hapus foto</button></div></div><label>Nama<input name="nama" required value="${p.nama}"></label><label>NIK<input name="nik" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="16 angka sesuai KTP" value="${p.nik}"></label><label>Jabatan<select name="jabatan" required><option value="">Pilih jabatan</option>${pilihan.map(x => h`<option value="${x}" ${x === p.jabatan ? h`selected` : ''}>${x}</option>`)}<option value="+">Jabatan lain…</option></select></label><label data-lain hidden>Tulis jabatannya<input name="jabatan_lain" maxlength="40"></label><p class="kecil redup">Hanya jabatan Sopir yang muncul di pilihan surat jalan.</p>
       <div class="dua"><label>Nomor HP<input name="hp" inputmode="tel" value="${p.hp}"></label><label data-sopir>Nomor kendaraan<input name="kendaraan" autocapitalize="characters" value="${p.kendaraan}"></label></div><label>Catatan<input name="catatan" value="${p.catatan}"></label><label class="cek"><input type="checkbox" name="aktif" value="1" ${p.aktif ? h`checked` : ''}>Masih bekerja</label>`,
-      async f => { await api('pegawai', { ...f, jabatan: f.jabatan === '+' ? f.jabatan_lain : f.jabatan, id: p.id }); d.close(); kabar('Pegawai disimpan.'); await segarkan(); await muat(); });
+      async f => { await api('pegawai', { ...f, foto, jabatan: f.jabatan === '+' ? f.jabatan_lain : f.jabatan, id: p.id }); d.close(); kabar('Pegawai disimpan.'); await segarkan(); await muat(); });
+    $('#berkasfoto', d).onchange = e => aksi(null, async () => {
+      if (!e.target.files[0]) return;
+      foto = await kecilkanFoto(e.target.files[0]); e.target.value = '';
+      isi($('#fotokini', d), h`<img class="foto besar" src="${foto}" alt="Foto yang dipilih">`); $('#hapusfoto', d).hidden = false;
+    }, $('.salah', d));
+    $('#hapusfoto', d).onclick = e => { foto = ''; isi($('#fotokini', d), fotoPg({ nama: p.nama }, 'besar')); e.target.hidden = true; };
     const j = $('[name=jabatan]', d), lain = $('[name=jabatan_lain]', d);
     const atur = () => { const x = j.value === '+'; lain.parentNode.hidden = !x; lain.required = x; $('[data-sopir]', d).hidden = j.value !== 'Sopir' && !p.kendaraan; };
     j.onchange = () => { atur(); if (j.value === '+') lain.focus(); }; atur();
@@ -867,7 +883,7 @@ async function halPegawai() {
   const ton = v => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 }).format(v), kunci = t => t.sopir_id ? 'p' + t.sopir_id : t.sopir ? 'n' + t.sopir.toLowerCase() : '-';
   const g = () => {
     const jml = {}; r.tugas.forEach(t => jml[kunci(t)] = (jml[kunci(t)] || 0) + 1);
-    isi($('#pegawai', m), r.pegawai.length ? h`<table><thead><tr><th>Nama</th><th>Jabatan</th><th class="sembunyi-hp">HP</th><th class="sembunyi-hp">Kendaraan</th><th class="k">Surat jalan</th></tr></thead><tbody>${r.pegawai.map(p => h`<tr class="klik" data-p="${p.id}"><td><button class="tautan tebal">${p.nama}</button>${p.catatan && h`<div class="kecil redup">${p.catatan}</div>`}</td><td>${p.jabatan} ${!p.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="sembunyi-hp">${p.hp}</td><td class="sembunyi-hp">${p.kendaraan}</td><td class="k">${jml['p' + p.id] ? n(jml['p' + p.id]) : h`<span class="redup">0</span>`}</td></tr>`)}</tbody></table>` : kosong('Belum ada pegawai. Tambahkan semua pegawai toko di sini, dari kasir sampai sopir.'));
+    isi($('#pegawai', m), r.pegawai.length ? h`<table><thead><tr><th>Nama</th><th>Jabatan</th><th class="sembunyi-hp">HP</th><th class="sembunyi-hp">Kendaraan</th><th class="k">Surat jalan</th></tr></thead><tbody>${r.pegawai.map(p => h`<tr class="klik" data-p="${p.id}"><td><div class="orang">${fotoPg(p, '')}<div><button class="tautan tebal">${p.nama}</button>${p.catatan && h`<div class="kecil redup">${p.catatan}</div>`}</div></div></td><td>${p.jabatan} ${!p.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="sembunyi-hp">${p.hp}</td><td class="sembunyi-hp">${p.kendaraan}</td><td class="k">${jml['p' + p.id] ? n(jml['p' + p.id]) : h`<span class="redup">0</span>`}</td></tr>`)}</tbody></table>` : kosong('Belum ada pegawai. Tambahkan semua pegawai toko di sini, dari kasir sampai sopir.'));
     const nama = {}; r.tugas.forEach(t => nama[kunci(t)] = t.sopir || 'Belum ada sopir');
     if (!nama[sopirPilih]) sopirPilih = '';
     isi($('#saring', m), Object.keys(nama).length ? [['', 'Semua', r.tugas.length], ...Object.entries(nama).map(([k, v]) => [k, v, jml[k]])].map(([k, v, x]) => h`<button data-s="${k}" aria-pressed="${k === sopirPilih}">${v} ${n(x)}</button>`) : '');

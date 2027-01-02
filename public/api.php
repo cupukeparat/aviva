@@ -101,6 +101,17 @@ function ekspor(array $g): never
     exit;
 }
 
+/** Hanya lewat sini, setelah hak menu diperiksa; foto tidak punya alamat yang bisa dibuka umum. */
+function kirim_foto(string $isi): never
+{
+    header('Content-Type: image/jpeg');
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . strlen($isi));
+    echo $isi;
+    exit;
+}
+
 function cadangan(): never
 {
     $t = folder_data() . '/cadangan-' . bin2hex(random_bytes(6)) . '.sqlite';
@@ -196,6 +207,7 @@ try {
         'GET daftar-beli' => fn() => semua("SELECT b.id,b.nomor,b.faktur,b.waktu,b.total,b.sisa,b.batal,b.impor,g.nama AS pemasok FROM pembelian b
             JOIN pemasok g ON g.id=b.pemasok_id WHERE b.jenis='beli' AND b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC LIMIT 300", rentang($_GET)),
         'GET pegawai' => fn() => daftar_pegawai($_GET),
+        'GET foto-pegawai' => fn() => kirim_foto(foto_pegawai((int) ($_GET['id'] ?? 0))),
         'POST pegawai' => fn() => ['id' => simpan_pegawai($d)],
         'GET biaya' => fn() => daftar_biaya($_GET),
         'POST biaya' => fn() => ['id' => simpan_biaya($d, $uid)],
