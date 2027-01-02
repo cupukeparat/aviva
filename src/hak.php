@@ -13,6 +13,7 @@ const HAK = [
     'GET pesanan' => ['pesanan'],
     'POST tolak-pesanan' => ['pesanan'],
     'POST ulang-pesanan' => ['pesanan'],
+    'POST selesai-pesanan' => ['pesanan'],
     'POST balas-pesanan' => ['pesanan'],
     'GET cacah' => ['pesanan', 'struk'],
     'GET nota' => ['dashboard', 'kasir', 'nota', 'pelanggan', 'pesanan'],

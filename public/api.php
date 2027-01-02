@@ -213,6 +213,7 @@ try {
         'GET pesanan' => fn() => daftar_pesanan(),
         'POST tolak-pesanan' => fn() => tolak_pesanan($d, $uid),
         'POST ulang-pesanan' => fn() => ulang_pesanan((int) ($d['id'] ?? 0)),
+        'POST selesai-pesanan' => fn() => selesai_pesanan((int) ($d['id'] ?? 0)),
         'POST balas-pesanan' => fn() => balas_pesanan($d, $uid),
         'GET setelan-wa' => fn() => setelan_wa(),
         'POST setelan-wa' => fn() => simpan_setelan_wa($d),

@@ -249,4 +249,12 @@ CREATE INDEX i_pesanan_status ON pesanan(status);
 CREATE TABLE wa_masuk(
   id INTEGER PRIMARY KEY, pesanan_id INTEGER NOT NULL REFERENCES pesanan(id) ON DELETE CASCADE, kunci TEXT NOT NULL UNIQUE, waktu TEXT NOT NULL, isi TEXT NOT NULL);
 CREATE INDEX i_wa_masuk ON wa_masuk(pesanan_id);
+SQL, <<<'SQL'
+-- pertanyaan stok dan harga; dijawab = versi terakhir yang sudah dibalas, balasan = bagian pesanan yang terakhir dikirim
+ALTER TABLE pesanan ADD COLUMN jenis TEXT NOT NULL DEFAULT 'pesanan';
+ALTER TABLE pesanan ADD COLUMN tanya TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE pesanan ADD COLUMN tanya_harga INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pesanan ADD COLUMN dijawab INTEGER NOT NULL DEFAULT 0;
+UPDATE pesanan SET dijawab=versi WHERE balasan<>'';
+UPDATE pesanan SET jenis='lain' WHERE status='bukan';
 SQL];

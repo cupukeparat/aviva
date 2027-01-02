@@ -463,12 +463,12 @@ $ps_v = layani_agen('POST agen-pesanan', [])['pesanan']['versi'];
 $ps_n0 = count($kiriman());
 $ps_h($ps_v);
 $ps_d = daftar_pesanan()['menunggu'][0];
-sama([$ps_d['item'][0], $ps_d['item'][1]['produk_id'], $ps_d['item'][1]['qty'], $ps_d['usul']['jenis'], count($kiriman())], [['produk_id' => $ps_b, 'satuan_id' => $ps_s, 'qty' => 3, 'tulisan' => 'pakan uji'], null, 0, 'terima', $ps_n0], 'draf tersusun, tidak ada balasan selama otomatis mati');
+sama([$ps_d['item'][0], $ps_d['item'][1]['produk_id'], $ps_d['item'][1]['qty'], str_contains($ps_d['usul'], 'sudah kami terima'), count($kiriman())], [['produk_id' => $ps_b, 'satuan_id' => $ps_s, 'qty' => 3, 'tulisan' => 'pakan uji'], null, 0, true, $ps_n0], 'draf tersusun, tidak ada balasan selama otomatis mati');
 q('UPDATE produk SET stok=0 WHERE id=?', [$ps_b]);
-sama(daftar_pesanan()['menunggu'][0]['usul']['jenis'], 'terima', 'stok nol yang belum pernah dicatat bukan kosong');
+sama(str_contains(daftar_pesanan()['menunggu'][0]['usul'], 'sudah kami terima'), true, 'stok nol yang belum pernah dicatat bukan kosong');
 catat_mutasi($ps_b, 'awal', 0, 'uji', $u);
 $ps_u = daftar_pesanan()['menunggu'][0]['usul'];
-sama([$ps_u['jenis'], str_contains($ps_u['isi'], 'PAKAN UJI WA'), str_contains($ps_u['isi'], '{')], ['kosong', true, false], 'balasan stok kosong');
+sama([str_contains($ps_u, 'sedang kosong'), str_contains($ps_u, 'PAKAN UJI WA'), str_contains($ps_u, '{')], [true, true, false], 'balasan stok kosong');
 tolak(fn() => simpan_setelan_wa(['kosong' => 'Habis']), '{barang}', 'balasan kosong tanpa nama barang');
 tolak(fn() => simpan_setelan_wa(['otomatis' => 1]), 'token Fonnte', 'otomatis tanpa token');
 putenv('AVIVA_FONNTE=http://127.0.0.1:8097');
@@ -476,7 +476,7 @@ simpan_fonnte(['token' => 'token-benar']);
 simpan_setelan_wa(['otomatis' => 1]);
 foreach ([1, 2] as $x) { q("UPDATE pesanan SET status='dibaca' WHERE id=?", [$ps_id]); $ps_h($ps_v); }
 $ps_kr = $kiriman();
-sama([count($ps_kr), end($ps_kr)['target'], end($ps_kr)['message']], [$ps_n0 + 1, '6281299990001', $ps_u['isi']], 'balasan otomatis sekali saja');
+sama([count($ps_kr), end($ps_kr)['target'], end($ps_kr)['message']], [$ps_n0 + 1, '6281299990001', $ps_u], 'balasan otomatis sekali saja');
 simpan_setelan_wa([]);
 q('UPDATE produk SET stok=500 WHERE id=?', [$ps_b]);
 $ps_j = ['pelanggan_id' => $ps_g, 'uang' => 0, 'item' => [['satuan_id' => $ps_s, 'qty' => 3, 'harga' => 400000]], 'pesanan' => ['id' => $ps_id, 'versi' => $ps_v]];
@@ -492,6 +492,36 @@ q("UPDATE pesanan SET terakhir=? WHERE id=?", [menit_lalu(1), $ps_i2]);
 $ps_a = layani_agen("POST agen-pesanan", [])["pesanan"];
 layani_agen("POST agen-pesanan-hasil", ["id" => $ps_i2, "versi" => $ps_a["versi"], "ok" => true, "hasil" => ["jenis" => "lain", "item" => []]]);
 sama([$ps_a['id'], nilai('SELECT pelanggan_id FROM pesanan WHERE id=?', [$ps_i2]), nilai('SELECT status FROM pesanan WHERE id=?', [$ps_i2]), jumlah_pesanan()], [$ps_i2, $ps_g, 'bukan', 0], 'pelanggan dikenali, ucapan bukan pesanan');
+
+/* ---- pertanyaan stok ---- */
+simpan_setelan_wa(['otomatis' => 1]);
+$tn = function (string $isi, string $id, array $hasil) use ($ps_m, $kiriman): array {
+    $ps_m($isi, $id);
+    q("UPDATE pesanan SET terakhir=? WHERE status='antri'", [menit_lalu(1)]);
+    $a = layani_agen('POST agen-pesanan', [])['pesanan'];
+    $n = count($kiriman());
+    layani_agen('POST agen-pesanan-hasil', ['id' => $a['id'], 'versi' => $a['versi'], 'ok' => true, 'hasil' => $hasil + ['jenis' => 'lain', 'item' => [], 'tanya' => [], 'tanya_harga' => false, 'yakin' => 'tinggi']]);
+    $k = $kiriman();
+    return [count($k) - $n, count($k) > $n ? end($k)['message'] : '', nilai('SELECT status FROM pesanan WHERE id=?', [$a['id']]), $a['terjawab']];
+};
+$tn_b = fn(int $qty = 0) => [['barang' => $ps_b, 'tulisan' => 'pakan uji', 'qty' => $qty, 'satuan' => 'SAK']];
+$x = $tn('pakan uji masih ada?', 't1', ['tanya' => $tn_b()]);
+sama([$x[0], str_contains($x[1], 'PAKAN UJI WA: tersedia.'), str_contains($x[1], '350'), $x[2]], [1, true, false, 'bukan'], 'pertanyaan stok dijawab tanpa angka');
+$x = $tn('ada 900 sak?', 't2', ['tanya' => $tn_b(900)]);
+sama([str_contains($x[1], 'sedang dicek admin'), $x[2], $x[3] > 0], [true, 'siap', true], 'melebihi stok diserahkan ke admin');
+q('UPDATE produk SET stok=0 WHERE id=?', [$ps_b]);
+$x = $tn('sekarang?', 't3', ['tanya' => $tn_b(), 'tanya_harga' => true]);
+sama([str_contains($x[1], 'PAKAN UJI WA: mohon maaf, sedang kosong.'), str_contains($x[1], 'Harga akan dijawab admin.'), $x[2]], [true, true, 'siap'], 'kosong dan harga');
+$x = $tn('makasih', 't4', []);
+sama([$x[0], $x[2]], [0, 'bukan'], 'ucapan terima kasih tidak dibalas');
+q('UPDATE produk SET stok=500 WHERE id=?', [$ps_b]);
+$x = $tn('ya sudah pesan 2 sak, kucing uji ada?', 't5', ['jenis' => 'pesanan', 'item' => $tn_b(2), 'tanya' => [['barang' => 0, 'tulisan' => 'kucing uji']]]);
+sama([$x[0], str_contains($x[1], 'sedang dicek admin'), str_contains($x[1], 'sudah kami terima'), $x[2]], [1, true, true, 'siap'], 'pesanan sekaligus pertanyaan');
+$x = $tn('oke', 't6', ['jenis' => 'pesanan', 'item' => $tn_b(2)]);
+sama([$x[0], $x[2]], [0, 'siap'], 'pesanan tetap menunggu dan tidak dibalas dua kali');
+tolak(fn() => selesai_pesanan((int) nilai('SELECT MAX(id) FROM pesanan')), 'sudah selesai', 'pesanan tidak bisa ditutup sebagai pertanyaan');
+tolak(fn() => simpan_setelan_wa(['tanya' => 'Halo']), '{jawaban}', 'balasan pertanyaan tanpa jawaban');
+simpan_setelan_wa([]);
 
 /* ---- hak akses menu ---- */
 $kr = fn(?string $m) => menu_pengguna(['peran' => 'kasir', 'menu' => $m]);

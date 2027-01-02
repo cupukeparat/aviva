@@ -6,10 +6,11 @@ declare(strict_types=1);
 
 const BALAS_TERIMA = "Terima kasih, pesanan Bapak/Ibu sudah kami terima dan sedang dicek admin.\n\n{toko}";
 const BALAS_KOSONG = "Mohon maaf, {barang} sedang kosong. Pesanan Bapak/Ibu sudah kami catat, dan admin akan mengabari kalau barangnya sudah ada.\n\n{toko}";
+const BALAS_TANYA = "Terima kasih sudah menghubungi kami.\n\n{jawaban}\n\nKalau mau memesan, tulis nama barang dan jumlahnya di sini.\n\n{toko}";
 const PESANAN_BUKA = "status IN('antri','dibaca','siap','gagal','bukan')";
 const GABUNG_JAM = 6;
 const JEDA_BACA = 20;
-const MAKS_OTOMATIS = 5;
+const MAKS_OTOMATIS = 10;
 const MAKS_PESAN_HARI = 60;
 
 /* ---- pesan masuk ---- */
@@ -67,11 +68,13 @@ function ambil_pesanan(): array
     $tunggu = date('Y-m-d H:i:s', time() - JEDA_BACA); // beri waktu pelanggan menyelesaikan pesannya
     if (!nilai("SELECT 1 FROM pesanan WHERE status='antri' AND terakhir<=?", [$tunggu])) return ['pesanan' => null];
     return transaksi(function () use ($tunggu) {
-        $p = satu("SELECT id,versi FROM pesanan WHERE status='antri' AND terakhir<=? ORDER BY terakhir LIMIT 1", [$tunggu]);
+        $p = satu("SELECT id,versi,dijawab FROM pesanan WHERE status='antri' AND terakhir<=? ORDER BY terakhir LIMIT 1", [$tunggu]);
         if (!$p) return ['pesanan' => null];
         q("UPDATE pesanan SET status='dibaca',ambil=? WHERE id=?", [sekarang(), $p['id']]);
-        return ['pesanan' => $p + [
-            'pesan' => array_reverse(array_column(semua('SELECT isi FROM wa_masuk WHERE pesanan_id=? ORDER BY id DESC LIMIT 20', [$p['id']]), 'isi')),
+        $pesan = array_reverse(array_column(semua('SELECT isi FROM wa_masuk WHERE pesanan_id=? ORDER BY id DESC LIMIT 20', [$p['id']]), 'isi'));
+        return ['pesanan' => ['id' => $p['id'], 'versi' => $p['versi'],
+            'pesan' => $pesan,
+            'terjawab' => max(0, $p['dijawab'] - ($p['versi'] - count($pesan))), // pesan pertama yang sudah dibalas, hanya sebagai konteks
             'barang' => array_map(fn($b) => ['id' => $b['id'], 'kode' => $b['kode'] ?? '', 'nama' => $b['nama'], 'satuan' => array_column($b['satuan_jual'], 'nama')], daftar_produk(false)),
         ]];
     });
@@ -83,22 +86,32 @@ function terima_hasil_pesanan(array $d): bool
     $versi = (int) ($d['versi'] ?? 0);
     if (empty($d['ok'])) return (bool) q("UPDATE pesanan SET status='gagal',pesan=? WHERE id=? AND versi=? AND status='dibaca'", [teks($d, 'pesan', 300) ?: 'Pesan tidak bisa dibaca.', $id, $versi])->rowCount();
     $h = is_array($d['hasil'] ?? null) ? $d['hasil'] : [];
+    $item = baca_barang($h['item'] ?? null);
+    $tanya = baca_barang($h['tanya'] ?? null);
+    $harga = ($h['tanya_harga'] ?? false) === true ? 1 : 0;
+    $yakin = in_array($h['yakin'] ?? null, YAKIN, true) ? $h['yakin'] : 'rendah';
+    $jenis = $item || ($h['jenis'] ?? '') === 'pesanan' ? 'pesanan' : 'lain';
+    $status = $jenis === 'pesanan' || $tanya || $harga ? 'siap' : 'bukan';
+    $ok = (bool) q("UPDATE pesanan SET status=?,pesan='',jenis=?,item=?,tanya=?,tanya_harga=?,catatan=?,yakin=? WHERE id=? AND versi=? AND status='dibaca'",
+        [$status, $jenis, json_encode($item, JSON_UNESCAPED_UNICODE), json_encode($tanya, JSON_UNESCAPED_UNICODE), $harga, teks($h, 'catatan', 300), $yakin, $id, $versi])->rowCount();
+    if ($ok && $status === 'siap') balas_otomatis($id);
+    return $ok;
+}
+
+/** Hanya barang dan satuan yang memang ada di aplikasi yang diterima; sisanya tetap disimpan sebagai tulisan pelanggan. */
+function baca_barang(mixed $daftar): array
+{
     $barang = array_column(daftar_produk(false), null, 'id');
-    $item = [];
-    foreach (array_slice(is_array($h['item'] ?? null) ? $h['item'] : [], 0, 40) as $i) {
+    $r = [];
+    foreach (array_slice(is_array($daftar) ? $daftar : [], 0, 40) as $i) {
         if (!is_array($i)) continue;
         $b = $barang[is_numeric($i['barang'] ?? null) ? (int) $i['barang'] : 0] ?? null;
         $s = null;
         foreach ($b['satuan_jual'] ?? [] as $x) if (strcasecmp($x['nama'], teks($i, 'satuan', 30)) === 0) $s = $x['id'];
         $qty = is_numeric($i['qty'] ?? null) && $i['qty'] > 0 && $i['qty'] <= 100000 ? round((float) $i['qty'], 3) : 0;
-        $item[] = ['produk_id' => $b['id'] ?? null, 'satuan_id' => $s, 'qty' => $qty, 'tulisan' => teks($i, 'tulisan', 120)];
+        $r[] = ['produk_id' => $b['id'] ?? null, 'satuan_id' => $s, 'qty' => $qty, 'tulisan' => teks($i, 'tulisan', 120)];
     }
-    $yakin = in_array($h['yakin'] ?? null, YAKIN, true) ? $h['yakin'] : 'rendah';
-    $status = $item || ($h['jenis'] ?? '') === 'pesanan' ? 'siap' : 'bukan';
-    $ok = (bool) q("UPDATE pesanan SET status=?,pesan='',item=?,catatan=?,yakin=? WHERE id=? AND versi=? AND status='dibaca'",
-        [$status, json_encode($item, JSON_UNESCAPED_UNICODE), teks($h, 'catatan', 300), $yakin, $id, $versi])->rowCount();
-    if ($ok && $status === 'siap') balas_otomatis($id);
-    return $ok;
+    return $r;
 }
 
 /* ---- balasan ---- */
@@ -106,7 +119,7 @@ function terima_hasil_pesanan(array $d): bool
 function setelan_wa(): array
 {
     $s = setelan();
-    return ['otomatis' => ($s['wa_otomatis'] ?? '') === '1', 'terima' => $s['wa_terima'] ?? BALAS_TERIMA, 'kosong' => $s['wa_kosong'] ?? BALAS_KOSONG, 'webhook' => isset($s['wa_kunci'])];
+    return ['otomatis' => ($s['wa_otomatis'] ?? '') === '1', 'terima' => $s['wa_terima'] ?? BALAS_TERIMA, 'kosong' => $s['wa_kosong'] ?? BALAS_KOSONG, 'tanya' => $s['wa_tanya'] ?? BALAS_TANYA, 'webhook' => isset($s['wa_kunci'])];
 }
 
 /** Barang yang dipesan dan benar-benar kosong. Stok nol yang belum pernah dicatat tidak dianggap kosong. @return string[] */
@@ -120,13 +133,43 @@ function barang_kosong(array $item): array
     return array_values($r);
 }
 
-/** Kalimatnya dari Pengaturan dan nama barang dari aplikasi, tidak pernah dari AI. */
+/** Tersedia, kosong, atau dicek admin. Angka stok tidak pernah disebut, dan stok yang meragukan selalu diserahkan ke admin. */
+function jawab_stok(array $i, bool $yakin): array
+{
+    $b = $i['produk_id'] ? satu('SELECT id,nama,stok,jasa,EXISTS(SELECT 1 FROM mutasi m WHERE m.produk_id=p.id) AS dicatat FROM produk p WHERE id=? AND aktif=1', [$i['produk_id']]) : null;
+    if (!$b) return ['', true];
+    if ($b['jasa'] || !$b['dicatat'] || !$yakin) return ["{$b['nama']}: sedang dicek admin.", true];
+    if ($b['stok'] <= 0) return ["{$b['nama']}: mohon maaf, sedang kosong.", false];
+    $isi = (float) ($i['satuan_id'] ? nilai('SELECT isi FROM satuan_jual WHERE id=?', [$i['satuan_id']]) : nilai('SELECT MAX(isi) FROM satuan_jual WHERE produk_id=?', [$b['id']]));
+    return max(1, $i['qty']) * max($isi, 0.001) <= $b['stok'] ? ["{$b['nama']}: tersedia.", false] : ["{$b['nama']}: sedang dicek admin.", true];
+}
+
+/** Kalimatnya dari Pengaturan, nama barang dan stoknya dari aplikasi, tidak pernah dari AI. */
 function susun_balasan(array $p): array
 {
     $s = setelan_wa();
-    $kosong = $p['yakin'] === 'rendah' ? [] : barang_kosong(json_decode($p['item'], true) ?: []);
-    $jenis = $kosong ? 'kosong' : 'terima';
-    return ['jenis' => $jenis, 'isi' => strtr($s[$jenis], ['{barang}' => implode(', ', $kosong), '{toko}' => setelan()['toko']])];
+    $toko = setelan()['toko'];
+    $yakin = $p['yakin'] !== 'rendah';
+    $pesanan = '';
+    if ($p['jenis'] === 'pesanan') {
+        $kosong = $yakin ? barang_kosong(json_decode($p['item'], true) ?: []) : [];
+        $pesanan = strtr($s[$kosong ? 'kosong' : 'terima'], ['{barang}' => implode(', ', $kosong), '{toko}' => $toko]);
+    }
+    $baris = [];
+    $admin = false; // masih ada yang dijanjikan dijawab admin
+    foreach (json_decode($p['tanya'], true) ?: [] as $i) {
+        [$t, $a] = jawab_stok($i, $yakin);
+        $baris[] = $t ?: 'Barang yang ditanyakan sedang dicek admin.';
+        $admin = $admin || $a;
+    }
+    if ($p['tanya_harga']) { $baris[] = 'Harga akan dijawab admin.'; $admin = true; }
+    return ['pesanan' => $pesanan, 'kosong' => !empty($kosong), 'jawaban' => implode("\n", array_unique($baris)), 'admin' => $admin, 'pembungkus' => strtr($s['tanya'], ['{toko}' => $toko])];
+}
+
+function teks_balasan(array $b): string
+{
+    if ($b['jawaban'] === '') return $b['pesanan'];
+    return $b['pesanan'] === '' ? strtr($b['pembungkus'], ['{jawaban}' => $b['jawaban']]) : $b['jawaban'] . "\n\n" . $b['pesanan'];
 }
 
 function balas_otomatis(int $id): void
@@ -141,14 +184,23 @@ function balas_otomatis(int $id): void
 function kirim_balasan(array $p, ?int $user): array
 {
     $b = susun_balasan($p);
-    if ($user === null && ($p['balasan'] === $b['isi'] || ($b['jenis'] === 'terima' && $p['balasan'] !== ''))) return ['nomor' => $p['nomor']];
-    if (!q('UPDATE pesanan SET balasan=? WHERE id=? AND balasan=?', [$b['isi'], $p['id'], $p['balasan']])->rowCount()) throw new Galat('Balasan sedang dikirim. Muat ulang halaman.');
+    if ($user === null) { // otomatis: jangan mengulang yang sudah dikirim
+        if ($p['balasan'] === $b['pesanan'] || (!$b['kosong'] && $p['balasan'] !== '')) $b['pesanan'] = '';
+        if ($p['dijawab'] >= $p['versi']) $b['jawaban'] = '';
+    }
+    $isi = teks_balasan($b);
+    if ($isi === '') { if ($user === null) return ['nomor' => $p['nomor']]; throw new Galat('Tidak ada yang perlu dibalas dari pesan ini.'); }
+    if (!q('UPDATE pesanan SET balasan=?,dijawab=versi WHERE id=? AND versi=? AND dijawab=? AND balasan=?', [$b['pesanan'] ?: $p['balasan'], $p['id'], $p['versi'], $p['dijawab'], $p['balasan']])->rowCount())
+        throw new Galat('Ada pesan baru, atau balasan sedang dikirim. Muat ulang halaman.');
     try {
-        return kirim_pesan('balasan', $p['pelanggan_id'], $p['id'], $p['nomor'], $b['isi'], $user);
+        $r = kirim_pesan('balasan', $p['pelanggan_id'], $p['id'], $p['nomor'], $isi, $user);
     } catch (Galat $e) {
-        if ($e->getCode() === 1) q('UPDATE pesanan SET balasan=? WHERE id=?', [$p['balasan'], $p['id']]); // pasti tidak terkirim
+        if ($e->getCode() === 1) q('UPDATE pesanan SET balasan=?,dijawab=? WHERE id=?', [$p['balasan'], $p['dijawab'], $p['id']]); // pasti tidak terkirim
         throw $e;
     }
+    // Pertanyaan yang sudah terjawab penuh tidak perlu menunggu operator.
+    if ($p['jenis'] === 'lain' && !$b['admin']) q("UPDATE pesanan SET status='bukan' WHERE id=? AND versi=? AND status='siap'", [$p['id'], $p['versi']]);
+    return $r;
 }
 
 function balas_pesanan(array $d, int $user): array { return kirim_balasan(pesanan_buka((int) ($d['id'] ?? 0)), $user); }
@@ -163,8 +215,10 @@ function daftar_pesanan(): array
     $dari = 'SELECT p.*,g.nama AS pelanggan,u.nama AS pemutus,j.nomor AS nota,j.batal FROM pesanan p LEFT JOIN pelanggan g ON g.id=p.pelanggan_id LEFT JOIN pengguna u ON u.id=p.putus_oleh LEFT JOIN penjualan j ON j.id=p.penjualan_id';
     $lengkap = function (array $p): array {
         $p['masuk'] = semua('SELECT waktu,isi FROM wa_masuk WHERE pesanan_id=? ORDER BY id', [$p['id']]);
-        $p['usul'] = susun_balasan($p);
-        $p['item'] = json_decode($p['item'], true) ?: [];
+        $b = susun_balasan($p);
+        $p['usul'] = teks_balasan($b);
+        $p['terjawab'] = $p['dijawab'] >= $p['versi'];
+        foreach (['item', 'tanya'] as $x) $p[$x] = json_decode($p[$x], true) ?: [];
         $p['kirim'] = satu("SELECT status,keterangan,waktu FROM pesan_wa WHERE jenis='balasan' AND dok_id=? ORDER BY id DESC LIMIT 1", [$p['id']]);
         unset($p['ambil']);
         return $p;
@@ -203,6 +257,12 @@ function tolak_pesanan(array $d, int $user): void
     });
 }
 
+/** Pertanyaan yang sudah ditangani operator, misalnya dijawab langsung di WhatsApp. */
+function selesai_pesanan(int $id): void
+{
+    if (!q("UPDATE pesanan SET status='bukan' WHERE id=? AND jenis='lain' AND status='siap'", [$id])->rowCount()) throw new Galat('Pertanyaan ini sudah selesai. Muat ulang halaman.');
+}
+
 function ulang_pesanan(int $id): void
 {
     if (!q("UPDATE pesanan SET status='antri',pesan='' WHERE id=? AND status IN('gagal','bukan')", [$id])->rowCount()) throw new Galat('Pesanan ini tidak perlu dibaca ulang.');
@@ -222,9 +282,12 @@ function simpan_setelan_wa(array $d): array
     $terima = teks($d, 'terima', 1000) ?: BALAS_TERIMA;
     $kosong = teks($d, 'kosong', 1000) ?: BALAS_KOSONG;
     if (!str_contains($kosong, '{barang}')) throw new Galat('Balasan stok kosong harus memuat {barang}.');
+    $tanya = teks($d, 'tanya', 1000) ?: BALAS_TANYA;
+    if (!str_contains($tanya, '{jawaban}')) throw new Galat('Balasan pertanyaan harus memuat {jawaban}.');
     if (!empty($d['otomatis']) && token_fonnte() === '') throw new Galat('Isi token Fonnte dulu sebelum menyalakan balasan otomatis.');
     $tulis('wa_terima', $terima);
     $tulis('wa_kosong', $kosong);
+    $tulis('wa_tanya', $tanya);
     $tulis('wa_otomatis', empty($d['otomatis']) ? '0' : '1');
     return setelan_wa();
 }
