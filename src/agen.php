@@ -93,7 +93,7 @@ function bahan_agen(): array
         WHERE b.batal=0 AND b.jenis='beli' AND b.id NOT IN(SELECT pembelian_id FROM pajak_beli)");
     $dobel = array_flip(faktur_dobel());
     $r = [];
-    foreach (semua("SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN(SELECT pajak_id FROM pajak_beli) ORDER BY tanggal DESC,id LIMIT 400") as $f) {
+    foreach (semua("SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN(SELECT pajak_id FROM pajak_beli) ORDER BY tanggal DESC,id LIMIT 5000") as $f) {
         $sama = $pemasok[$f['npwp'] . '|' . $f['penjual']] ?? 0;
         $calon = [];
         foreach ($beli as $b) {

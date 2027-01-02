@@ -35,7 +35,8 @@ Tugas: baca faktur pajak masukan yang belum punya pasangan, cari nota pembeliann
 1. Jalankan `python3 scripts/aviva.py ambil` dari folder skill ini. Hasilnya JSON:
    - `batas_hari`: nota harus bertanggal 0 sampai sekian hari sebelum tanggal faktur. Semua nota di hasil ini sudah dalam batas.
    - `faktur_diperiksa` dan `tanpa_petunjuk`: jumlah faktur yang dihitung skrip, dan yang tidak punya nota yang mirip.
-   - `faktur[]`: hanya faktur yang punya petunjuk. `nilai` berisi kemungkinan nilai yang sah (harga jual, harga ditambah PPN).
+   - `saran_masih_menunggu`: faktur yang sarannya belum diputuskan orang dan tidak perlu diperiksa lagi.
+   - `faktur[]`: hanya faktur yang punya petunjuk, yang terkuat di atas, paling banyak 40. `belum_ditampilkan` adalah sisanya; sebutkan di ringkasan akhir jika lebih dari 0. `nilai` berisi kemungkinan nilai yang sah (harga jual, harga ditambah PPN).
    - `gabungan_pas[]`: gabungan 1 sampai 5 nota yang jumlahnya sama dengan nilai faktur, paling banyak 5 ditampilkan. `jumlah_gabungan` adalah jumlah seluruhnya.
    - `nota_dekat[]`: satu nota yang nilainya hampir sama, atau nomor fakturnya disebut di referensi (`nomor_faktur_sama`).
    - `catatan_aktif`: catatan yang masih tampil di dashboard.

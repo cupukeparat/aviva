@@ -10,6 +10,7 @@ import urllib.request
 from itertools import combinations
 
 TOLERANSI = 1000
+TAMPIL = 40
 
 
 class TanpaPindah(urllib.request.HTTPRedirectHandler):
@@ -69,7 +70,7 @@ def siapkan(r):
 
 
 def dekat(f):
-    """Nota dalam batas hari yang nomor fakturnya disebut di referensi, atau totalnya beda paling banyak 2%."""
+    """Nota dalam batas hari yang nomor fakturnya disebut di referensi, atau totalnya beda paling banyak 0,5%."""
     hasil = []
     for c in f['calon']:
         if not c['dalam_batas']:
@@ -77,20 +78,30 @@ def dekat(f):
         nomor = re.sub(r'\W', '', c['faktur_pemasok'] or '').lower()
         sama = len(nomor) >= 4 and nomor in re.sub(r'\W', '', f['referensi'] or '').lower()
         selisih = min((c['total'] - v for v in f['nilai']), key=abs)
-        if sama or abs(selisih) <= max(f['nilai']) * 0.02:
+        if sama or abs(selisih) <= max(f['nilai']) * 0.005:
             hasil.append({k: c[k] for k in ('id', 'nomor', 'faktur_pemasok', 'tanggal', 'total', 'pemasok')} | {'selisih': selisih, 'nomor_faktur_sama': sama})
     return sorted(hasil, key=lambda x: (not x['nomor_faktur_sama'], abs(x['selisih'])))[:5]
 
 
 def ringkas(r):
     """Hanya faktur yang punya petunjuk, supaya keluaran tetap pendek walaupun fakturnya ratusan."""
-    ada = []
+    ada, menunggu = [], 0
     for f in siapkan(r)['faktur']:
         d, g = dekat(f), f['gabungan_pas']
+        m = f['saran_menunggu']
+        if m and (m['yakin'] != 'rendah' or not g):
+            menunggu += 1  # sudah ada saran dan tidak ada dasar yang lebih kuat
+            continue
         if g or d:
             x = {k: f[k] for k in ('id', 'nomor', 'tanggal', 'penjual', 'referensi', 'nilai', 'mungkin_dobel', 'saran_menunggu', 'saran_ditolak')}
             ada.append(x | {'jumlah_gabungan': f'{len(g)} atau lebih' if len(g) >= 20 else len(g), 'gabungan_pas': g[:5], 'nota_dekat': d})
-    return {'batas_hari': r['batas_hari'], 'faktur_diperiksa': len(r['faktur']), 'tanpa_petunjuk': len(r['faktur']) - len(ada), 'faktur': ada, 'catatan_aktif': r['catatan_aktif']}
+    # Petunjuk terkuat dulu: satu gabungan pas, nomor faktur sama, beberapa gabungan, lalu nilai yang hampir sama.
+    def urut(x):
+        d = x['nota_dekat']
+        return (x['jumlah_gabungan'] != 1, not (d and d[0]['nomor_faktur_sama']), not x['gabungan_pas'], abs(d[0]['selisih']) if d else 0)
+    ada.sort(key=urut)
+    return {'batas_hari': r['batas_hari'], 'faktur_diperiksa': len(r['faktur']), 'saran_masih_menunggu': menunggu, 'tanpa_petunjuk': len(r['faktur']) - len(ada) - menunggu,
+            'berpetunjuk': len(ada), 'belum_ditampilkan': max(0, len(ada) - TAMPIL), 'faktur': ada[:TAMPIL], 'catatan_aktif': r['catatan_aktif']}
 
 
 def daftar_baris(faktur, nama):
