@@ -50,8 +50,7 @@ function bahan_agen(): array
         WHERE b.batal=0 AND b.jenis='beli' AND b.id NOT IN(SELECT pembelian_id FROM pajak_beli)");
     $dobel = array_flip(faktur_dobel());
     $r = [];
-    foreach (semua("SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN(SELECT pajak_id FROM pajak_beli)
-        AND id NOT IN(SELECT pajak_id FROM saran_pajak WHERE status='baru') ORDER BY tanggal DESC,id LIMIT 100") as $f) {
+    foreach (semua("SELECT * FROM pajak_masukan WHERE batal=0 AND id NOT IN(SELECT pajak_id FROM pajak_beli) ORDER BY tanggal DESC,id LIMIT 100") as $f) {
         $sama = $pemasok[$f['npwp'] . '|' . $f['penjual']] ?? 0;
         $calon = [];
         foreach ($beli as $b) {
@@ -62,6 +61,7 @@ function bahan_agen(): array
         usort($calon, fn($a, $b) => $a['hari_sebelum_faktur'] <=> $b['hari_sebelum_faktur']);
         $r[] = ['id' => $f['id'], 'nomor' => $f['nomor'], 'tanggal' => $f['tanggal'], 'penjual' => $f['penjual'], 'referensi' => $f['referensi'],
             'nilai' => nilai_faktur($f), 'pemasok_dikenali' => $sama > 0, 'mungkin_dobel' => isset($dobel[$f['nomor']]), 'calon' => array_slice($calon, 0, 60),
+            'saran_menunggu' => ($m = satu("SELECT pembelian,yakin FROM saran_pajak WHERE pajak_id=? AND status='baru'", [$f['id']])) ? ['pembelian' => array_map('intval', explode(',', $m['pembelian'])), 'yakin' => $m['yakin']] : null,
             'saran_ditolak' => array_map(fn($x) => array_map('intval', explode(',', $x['pembelian'])), semua("SELECT pembelian FROM saran_pajak WHERE pajak_id=? AND status='tolak'", [$f['id']]))];
     }
     $rekap = semua("SELECT bulan,pemasok,SUM(nota) AS nota,SUM(nilai) AS nilai_pembelian FROM (SELECT substr(b.waktu,1,7) AS bulan,g.nama AS pemasok,1 AS nota,b.total AS nilai FROM pembelian b

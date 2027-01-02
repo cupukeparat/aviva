@@ -246,7 +246,7 @@ tolak(fn() => layani_agen('POST agen-saran', $ag_sr), 'di luar batas', 'saran di
 q('UPDATE pajak_masukan SET tanggal=? WHERE id=?', [$ag_pj['tanggal'], $idp]);
 layani_agen('POST agen-saran', $ag_sr);
 $ag_s1 = layani_agen('POST agen-saran', $ag_sr)['id'];
-sama([count(daftar_saran()), daftar_saran()[0]['selisih'], isset($ag_bh()[$idp]), nilai('SELECT COUNT(*) FROM pajak_beli WHERE pajak_id=?', [$idp])], [1, 0, false, 0], 'saran menunggu, belum menjadi pasangan');
+sama([count(daftar_saran()), daftar_saran()[0]['selisih'], $ag_bh()[$idp]['saran_menunggu'], nilai('SELECT COUNT(*) FROM pajak_beli WHERE pajak_id=?', [$idp])], [1, 0, ['pembelian' => [$ag_bl], 'yakin' => 'tinggi'], 0], 'saran menunggu, belum menjadi pasangan');
 putus_saran(['id' => $ag_s1, 'terima' => false], $u);
 sama([count(daftar_saran()), $ag_bh()[$idp]['saran_ditolak']], [0, [[$ag_bl]]], 'saran ditolak');
 tolak(fn() => layani_agen('POST agen-saran', $ag_sr), 'sudah ditolak', 'saran yang ditolak tidak bisa diulang');

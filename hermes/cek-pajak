@@ -1,0 +1,3 @@
+#!/bin/sh
+# Menjalankan pencocokan faktur pajak Aviva sekali. Pasang di server Hermes sebagai /usr/local/bin/cek-pajak.
+exec hermes chat -Q -t terminal -s aviva-pajak -q "Jalankan pencocokan faktur pajak Aviva sesuai skill aviva-pajak. Kirim saran dan catatan yang punya dasar jelas, lalu tutup dengan ringkasan singkat dalam bahasa Indonesia."
