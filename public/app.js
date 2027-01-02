@@ -323,9 +323,20 @@ async function kirimWa(jenis, id, lalu) {
   const d = formDialog('Kirim WhatsApp', h`<label>Nomor WhatsApp${p.nama && ` ${p.nama}`}<input name="nomor" inputmode="tel" required placeholder="0812..." value="${p.hp}">${p.pelanggan_id && !p.hp && h`<span class="kecil redup">Nomor ini akan disimpan di data pelanggan.</span>`}</label><div class="pesan">${p.isi}</div>`,
     async f => { const r = await api('kirim-wa', { jenis, id, nomor: f.nomor }); d.close(); kabar(`Pesan ke ${r.nomor} diterima Fonnte untuk dikirim.`); await segarkan(); await lalu?.(); }, 'Kirim');
 }
-function lihatNota(j) {
+const bolehBayar = j => !j.batal && j.sisa > 0 && (bisa('nota') || bisa('pelanggan'));
+/** Bayar satu nota yang masih utang. lalu = memperbarui daftar di belakang jendela. */
+function bayarNota(j, lalu = buka) {
+  const klien = acak();
+  formDialog(`Bayar nota ${j.nomor}`, h`<p>${j.pelanggan}<br>Sisa nota ini <b>${rp(j.sisa)}</b> dari total ${rp(j.total)}</p><label>Jumlah dibayar<input name="jumlah" data-uang required value="${j.sisa}"><span class="kecil redup">Ubah kalau baru dicicil sebagian.</span></label>${pilihMetode()}<label>Catatan<input name="catatan"></label>`,
+    async f => {
+      await api('bayar', { ...f, jumlah: uang(f.jumlah), arah: 'piutang', pihak_id: j.pelanggan_id, dok_id: j.id, klien_id: klien });
+      const b = await api('nota', undefined, { id: j.id }); await segarkan(); await lalu(); lihatNota(b, lalu); kabar(b.sisa ? `Pembayaran dicatat, sisa ${rp(b.sisa)}.` : 'Nota lunas.');
+    }, 'Simpan pembayaran');
+}
+function lihatNota(j, lalu) {
   const bolehSj = (bisa('kasir') || bisa('nota')) && j.item.some(i => !i.jasa);
-  const d = dialog('Nota ' + j.nomor, h`${struk(j)}<div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan nota</button>`}<button class="t" id="wa">Kirim WA</button>${!j.batal && (j.surat_jalan ? h`<button class="t" id="sjcetak">Cetak surat jalan</button>` : bolehSj && h`<button class="t" id="sjubah">Buat surat jalan</button>`)}<button class="t" id="cetak">Cetak nota</button><button class="t utama" data-tutup>Selesai</button></div>${!j.batal && j.surat_jalan && h`<p class="kecil redup" style="margin-top:10px">Surat jalan ${j.surat_jalan.nomor} untuk ${j.surat_jalan.penerima}. ${bolehSj && h`<button class="tautan" id="sjubah">Ubah</button>`}</p>`}${j.batal_alasan && h`<p class="merah">Alasan batal: ${j.batal_alasan}</p>`}`);
+  const d = dialog('Nota ' + j.nomor, h`${struk(j)}<div class="aksi">${admin() && !j.batal && h`<button class="t bahaya" id="batal">Batalkan nota</button>`}<button class="t" id="wa">Kirim WA</button>${!j.batal && (j.surat_jalan ? h`<button class="t" id="sjcetak">Cetak surat jalan</button>` : bolehSj && h`<button class="t" id="sjubah">Buat surat jalan</button>`)}<button class="t" id="cetak">Cetak nota</button>${bolehBayar(j) && h`<button class="t utama" id="bayarnota">Bayar</button>`}<button class="t ${bolehBayar(j) ? '' : 'utama'}" data-tutup>Selesai</button></div>${!j.batal && j.surat_jalan && h`<p class="kecil redup" style="margin-top:10px">Surat jalan ${j.surat_jalan.nomor} untuk ${j.surat_jalan.penerima}. ${bolehSj && h`<button class="tautan" id="sjubah">Ubah</button>`}</p>`}${j.batal_alasan && h`<p class="merah">Alasan batal: ${j.batal_alasan}</p>`}`);
+  if ($('#bayarnota', d)) $('#bayarnota', d).onclick = () => bayarNota(j, lalu);
   $('#cetak').onclick = () => cetak(struk(j), 'k' + (S.setelan.kertas === '58' ? 58 : 80));
   if ($('#sjcetak', d)) $('#sjcetak', d).onclick = () => cetakSj(j);
   if ($('#sjubah', d)) $('#sjubah', d).onclick = () => formSj(j);
@@ -345,13 +356,13 @@ const status = j => j.batal ? h`<span class="cap batal">Batal</span>` : j.sisa >
 async function halNota() {
   const m = utama(), isiTabel = async () => {
     const r = await api('daftar-nota', undefined, { ...R.nota, cari: $('#cari', m)?.value || '' });
-    isi($('#daftar', m), r.length ? h`<table><thead><tr><th>Tanggal</th><th>Nomor</th><th>Pelanggan</th><th class="k">Total</th><th>Status</th></tr></thead><tbody>${r.map(j => h`<tr class="klik ${j.batal ? 'coret' : ''}" data-id="${j.id}"><td>${tgl(j.waktu)} <span class="redup">${jam(j.waktu)}</span></td><td><button class="tautan">${j.nomor}</button></td><td>${j.pelanggan || 'Umum'}</td><td class="k">${n(j.total)}</td><td>${status(j)}</td></tr>`)}</tbody></table>${r.length === 300 && h`<p class="kosong">Menampilkan 300 nota terbaru. Persempit tanggal untuk melihat yang lain.</p>`}` : kosong('Tidak ada nota pada tanggal ini.'));
+    isi($('#daftar', m), r.length ? h`<table class="np"><thead><tr><th>Tanggal</th><th>Nomor</th><th>Pelanggan</th><th class="k">Total</th><th>Status</th><th></th></tr></thead><tbody>${r.map(j => h`<tr class="klik ${j.batal ? 'coret' : ''}" data-id="${j.id}"><td>${tgl(j.waktu)} <span class="redup">${jam(j.waktu)}</span></td><td><button class="tautan">${j.nomor}</button></td><td>${j.pelanggan || 'Umum'}</td><td class="k">${n(j.total)}</td><td>${status(j)}</td><td class="k">${bolehBayar(j) && h`<button class="t sm" data-bayar aria-label="Bayar nota ${j.nomor}">Bayar</button>`}</td></tr>`)}</tbody></table>${r.length === 300 && h`<p class="kosong">Menampilkan 300 nota terbaru. Persempit tanggal untuk melihat yang lain.</p>`}` : kosong('Tidak ada nota pada tanggal ini.'));
   };
   const [rt, pasang] = rentang('nota', 7, isiTabel);
   isi(m, h`<div class="kepala"><h1>Nota penjualan</h1><input type="search" id="cari" placeholder="Nomor atau pelanggan" aria-label="Cari nota" style="width:220px">${rt}</div><div class="tabel" id="daftar"></div>`);
   pasang(m);
   let t; $('#cari', m).oninput = () => { clearTimeout(t); t = setTimeout(() => aksi(null, isiTabel), 250); };
-  $('#daftar', m).onclick = e => { const b = e.target.closest('[data-id]'); if (b) aksi(null, async () => lihatNota(await api('nota', undefined, { id: b.dataset.id }))); };
+  $('#daftar', m).onclick = e => { const b = e.target.closest('[data-id]'); if (b) aksi(null, async () => (e.target.closest('[data-bayar]') ? bayarNota : lihatNota)(await api('nota', undefined, { id: b.dataset.id }), isiTabel)); };
   await isiTabel();
 }
 

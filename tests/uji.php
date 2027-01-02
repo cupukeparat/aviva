@@ -381,6 +381,7 @@ $hanya_admin = array_values(array_filter($al[1], fn($x) => !boleh($x, MENU, 'piu
 sort($hanya_admin);
 sama($hanya_admin, ['GET cadangan', 'GET fonnte', 'GET jatuh-tempo', 'GET kunci-agen', 'GET mutasi', 'GET pengguna', 'POST batal', 'POST cek-fonnte', 'POST fonnte', 'POST hapus-bayar', 'POST hapus-biaya', 'POST hapus-pajak', 'POST hapus-pihak', 'POST hapus-produk', 'POST impor', 'POST kunci-agen', 'POST pengguna', 'POST pengingat', 'POST produk', 'POST setelan', 'POST stok', 'POST stok-lama'], 'alamat khusus admin');
 sama(count(array_filter($al[1], fn($x) => !boleh($x, menu_pengguna(['peran' => 'admin', 'menu' => null])))), 0, 'admin membuka semua alamat');
+sama([boleh('POST bayar', ['nota'], 'piutang'), boleh('POST bayar', ['nota'], 'hutang')], [true, false], 'bayar dari menu nota');
 sama([boleh('POST bayar', ['pelanggan'], 'piutang'), boleh('POST bayar', ['pelanggan'], 'hutang'), boleh('GET pihak', ['pemasok'], 'piutang'), boleh('GET pihak', ['pelanggan', 'pemasok'], ''), boleh('GET laporan', MENU_BAWAAN), boleh('GET biaya', ['laporan'])], [true, false, false, false, false, false], 'batas antar menu');
 
 echo "$ok lolos, $gagal gagal\n";

@@ -19,7 +19,7 @@ const HAK = [
     'POST surat-jalan' => ['kasir', 'nota'],
     'GET pihak' => ['piutang' => ['pelanggan'], 'hutang' => ['pemasok']],
     'POST pihak' => ['piutang' => ['pelanggan', 'kasir'], 'hutang' => ['pemasok']],
-    'POST bayar' => ['piutang' => ['pelanggan'], 'hutang' => ['pemasok']],
+    'POST bayar' => ['piutang' => ['pelanggan', 'nota'], 'hutang' => ['pemasok']],
     'GET daftar-beli' => ['pembelian'],
     'GET beli' => ['pembelian', 'pemasok'],
     'POST beli' => ['pembelian'],
