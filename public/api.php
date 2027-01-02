@@ -11,6 +11,7 @@ require __DIR__ . '/../src/hak.php';
 require __DIR__ . '/../src/pegawai.php';
 require __DIR__ . '/../src/agen.php';
 require __DIR__ . '/../src/struk.php';
+require __DIR__ . '/../src/pesanan.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -119,7 +120,7 @@ function cadangan(): never
     db()->exec('VACUUM INTO ' . db()->quote($t));
     // Token Fonnte tidak ikut: berkas unduhan sering disimpan atau dikirim ke tempat lain.
     $c = new PDO('sqlite:' . $t);
-    $c->exec("DELETE FROM setelan WHERE kunci IN('fonnte_token','agen_kunci')");
+    $c->exec("DELETE FROM setelan WHERE kunci IN('fonnte_token','agen_kunci','wa_kunci')");
     $c->exec('VACUUM');
     $c = null;
     header('Content-Type: application/octet-stream');
@@ -137,6 +138,15 @@ try {
         $d = $_SERVER['REQUEST_METHOD'] === 'POST' ? json_decode((string) file_get_contents('php://input', false, null, 0, 100_000), true) : [];
         if (!is_array($d)) throw new Galat('Kirim isi dalam bentuk JSON.');
         kirim(layani_agen($_SERVER['REQUEST_METHOD'] . ' ' . $_GET['r'], $d));
+    }
+    // Pesan WhatsApp dari Fonnte. Fonnte tidak menandatangani kirimannya, jadi alamatnya sendiri memuat kunci rahasia.
+    if (($_GET['r'] ?? '') === 'wa-masuk') {
+        if (!kunci_wa_sah($_GET['k'] ?? '')) kirim(['galat' => 'Alamat webhook tidak dikenal.'], 403);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $d = json_decode((string) file_get_contents('php://input', false, null, 0, 200_000), true);
+            terima_wa(is_array($d) ? $d : $_POST);
+        }
+        kirim(['ok' => true]);
     }
     mulai_sesi();
     $r = is_string($_GET['r'] ?? null) ? $_GET['r'] : '';
@@ -178,12 +188,13 @@ try {
 
     $alamat = [
         'GET awal' => fn() => ['saya' => ['id' => $uid, 'nama' => $saya['nama'], 'peran' => $saya['peran'], 'menu' => $menu],
-            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && !str_starts_with($k, 'agen_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 
-            'produk' => $punya('dashboard', 'kasir', 'barang', 'opname', 'pembelian', 'laporan') ? daftar_produk($modal) : [],
-            'pelanggan' => $punya('dashboard', 'kasir', 'pelanggan') ? daftar_pihak('piutang') : [],
+            'setelan' => array_filter(setelan(), fn($k) => !str_starts_with($k, 'lama_') && !str_starts_with($k, 'agen_') && !str_starts_with($k, 'wa_') && $k !== 'fonnte_token', ARRAY_FILTER_USE_KEY) + ['fonnte' => token_fonnte() !== ''], 
+            'produk' => $punya('dashboard', 'kasir', 'pesanan', 'barang', 'opname', 'pembelian', 'laporan') ? daftar_produk($modal) : [],
+            'pelanggan' => $punya('dashboard', 'kasir', 'pesanan', 'pelanggan') ? daftar_pihak('piutang') : [],
             'pemasok' => $punya('dashboard', 'pembelian', 'pemasok') ? daftar_pihak('hutang') : [],
             'sopir' => $punya('kasir', 'nota') ? daftar_sopir() : [],
-            'struk' => $punya('struk') ? jumlah_struk_menunggu() : 0],
+            'cacah' => ['struk' => $punya('struk') ? jumlah_struk_menunggu() : 0, 'pesanan' => $punya('pesanan') ? jumlah_pesanan() : 0]],
+        'GET cacah' => fn() => ['struk' => $punya('struk') ? jumlah_struk_menunggu() : 0, 'pesanan' => $punya('pesanan') ? jumlah_pesanan() : 0],
         'GET nota' => fn() => nota($id, $admin),
         'GET daftar-nota' => function () {
             $cari = '%' . addcslashes(teks($_GET, 'cari', 60), '%_\\') . '%';
@@ -195,7 +206,16 @@ try {
         'GET harga-terakhir' => fn() => harga_terakhir($id),
         'GET pesan-wa' => fn() => pesan_wa($_GET, $admin),
         'POST kirim-wa' => fn() => kirim_wa($d, $uid, $admin),
-        'POST jual' => fn() => nota(buat_penjualan($d, $uid), $admin),
+        'POST jual' => function () use ($d, $uid, $admin, $punya) {
+            if (!empty($d['pesanan']) && !$punya('pesanan')) throw new Galat('Akun Anda tidak punya akses ke Pesanan WA.');
+            return nota(buat_penjualan($d, $uid), $admin);
+        },
+        'GET pesanan' => fn() => daftar_pesanan(),
+        'POST tolak-pesanan' => fn() => tolak_pesanan($d, $uid),
+        'POST ulang-pesanan' => fn() => ulang_pesanan((int) ($d['id'] ?? 0)),
+        'POST balas-pesanan' => fn() => balas_pesanan($d, $uid),
+        'GET setelan-wa' => fn() => setelan_wa(),
+        'POST setelan-wa' => fn() => simpan_setelan_wa($d),
         'POST surat-jalan' => function () use ($d, $uid, $admin) {
             $nota = (int) ($d['id'] ?? 0);
             transaksi(fn() => tulis_surat_jalan($nota, $d, $uid));

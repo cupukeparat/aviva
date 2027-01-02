@@ -120,21 +120,30 @@ function pesan_wa(array $d, bool $admin): array
 
 function kirim_wa(array $d, int $user, bool $admin): array
 {
-    $token = token_fonnte();
-    if ($token === '') throw new Galat('Token Fonnte belum diisi di Pengaturan.');
+    if (token_fonnte() === '') throw new Galat('Token Fonnte belum diisi di Pengaturan.');
     $p = pesan_wa($d, $admin);
     $nomor = nomor_wa(teks($d, 'nomor'));
-    // Dicatat sebelum dikirim: dua tekanan tombol tidak menghasilkan dua tagihan.
-    $id = transaksi(function () use ($d, $p, $nomor, $user) {
+    $cek = function () use ($d, $p): void {
         if ($d['jenis'] === 'tagihan' && nilai("SELECT 1 FROM pesan_wa WHERE jenis='tagihan' AND pelanggan_id=? AND status<>'gagal' AND waktu>=?", [$p['pelanggan_id'], date('Y-m-d 00:00:00')]))
             throw new Galat("{$p['nama']} sudah diingatkan hari ini.");
         if ($p['pelanggan_id'] && trim($p['hp']) === '') q('UPDATE pelanggan SET hp=? WHERE id=?', [teks($d, 'nomor'), $p['pelanggan_id']]);
-        q('INSERT INTO pesan_wa(waktu,jenis,pelanggan_id,dok_id,nomor,status,pengguna_id) VALUES(?,?,?,?,?,?,?)', [sekarang(), $d['jenis'], $p['pelanggan_id'], (int) ($d['id'] ?? 0), $nomor, 'proses', $user]);
-        return (int) db()->lastInsertId();
+    };
+    return kirim_pesan($d['jenis'], $p['pelanggan_id'], (int) ($d['id'] ?? 0), $nomor, $p['isi'], $user, $cek);
+}
+
+/** Kode galat 1 berarti pasti tidak terkirim; tanpa jawaban dari Fonnte tidak bisa dipastikan. */
+function kirim_pesan(string $jenis, ?int $pelanggan, int $dok, string $nomor, string $isi, ?int $user, ?callable $cek = null): array
+{
+    $token = token_fonnte();
+    if ($token === '') throw new Galat('Token Fonnte belum diisi di Pengaturan.', 1);
+    // Dicatat sebelum dikirim: dua tekanan tombol tidak menghasilkan dua tagihan.
+    $id = transaksi(function () use ($jenis, $pelanggan, $dok, $nomor, $user, $cek) {
+        if ($cek) $cek();
+        return sisip('INSERT INTO pesan_wa(waktu,jenis,pelanggan_id,dok_id,nomor,status,pengguna_id) VALUES(?,?,?,?,?,?,?)', [sekarang(), $jenis, $pelanggan, $dok, $nomor, 'proses', $user]);
     });
-    $j = minta_fonnte('/send', $token, ['target' => $nomor, 'message' => $p['isi'], 'countryCode' => '0', 'connectOnly' => 'true', 'preview' => 'false']);
+    $j = minta_fonnte('/send', $token, ['target' => $nomor, 'message' => $isi, 'countryCode' => '0', 'connectOnly' => 'true', 'preview' => 'false']);
     [$status, $ket] = $j === null ? ['tidak pasti', 'Fonnte tidak menjawab. Pesan mungkin sudah terkirim, periksa dulu di WhatsApp.'] : ($j['status'] ? ['terkirim', ''] : ['gagal', sebab_fonnte($j)]);
     q('UPDATE pesan_wa SET status=?,keterangan=? WHERE id=?', [$status, $ket, $id]);
-    if ($status !== 'terkirim') throw new Galat($ket);
+    if ($status !== 'terkirim') throw new Galat($ket, $status === 'gagal' ? 1 : 0);
     return ['nomor' => $nomor];
 }

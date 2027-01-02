@@ -4,13 +4,18 @@ declare(strict_types=1);
 /* Hak akses menu. Admin selalu membuka semua menu; karyawan hanya yang dicentang admin. */
 
 /** Log AI dan Pengaturan tidak bisa dibagikan: di situ ada catatan kerja AI, pengguna, token, dan cadangan data. */
-const MENU = ['dashboard', 'kasir', 'nota', 'barang', 'opname', 'pelanggan', 'pembelian', 'pajak', 'pemasok', 'pegawai', 'biaya', 'struk', 'laporan'];
+const MENU = ['dashboard', 'kasir', 'pesanan', 'nota', 'barang', 'opname', 'pelanggan', 'pembelian', 'pajak', 'pemasok', 'pegawai', 'biaya', 'struk', 'laporan'];
 const MENU_BAWAAN = ['kasir', 'nota', 'barang', 'pelanggan'];
 
 /** Salah satu menu ini cukup untuk memakai alamatnya. Yang tidak tercantum hanya untuk admin. */
 const HAK = [
     'GET awal' => null,
-    'GET nota' => ['dashboard', 'kasir', 'nota', 'pelanggan'],
+    'GET pesanan' => ['pesanan'],
+    'POST tolak-pesanan' => ['pesanan'],
+    'POST ulang-pesanan' => ['pesanan'],
+    'POST balas-pesanan' => ['pesanan'],
+    'GET cacah' => ['pesanan', 'struk'],
+    'GET nota' => ['dashboard', 'kasir', 'nota', 'pelanggan', 'pesanan'],
     'GET pesan-wa' => ['dashboard', 'kasir', 'nota', 'pelanggan'],
     'POST kirim-wa' => ['dashboard', 'kasir', 'nota', 'pelanggan'],
     'GET daftar-nota' => ['dashboard', 'nota'],

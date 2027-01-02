@@ -33,12 +33,14 @@ function layani_agen(string $alamat, array $d): array
 {
     if ($alamat === 'POST agen-tugas') return ['jalan' => transaksi(fn() => ambil_tugas_agen())];
     if ($alamat === 'POST agen-struk') return ambil_struk();
+    if ($alamat === 'POST agen-pesanan') return ambil_pesanan();
     if ($alamat === 'POST agen-log') return ['baru' => transaksi(fn() => terima_log($d))];
     q("INSERT OR REPLACE INTO setelan VALUES('agen_terakhir',?)", [sekarang()]);
     return match ($alamat) {
         'GET agen-pajak' => bahan_agen(),
         'POST agen-saran' => ['id' => transaksi(fn() => terima_saran($d))],
         'POST agen-selesai' => ['ok' => transaksi(fn() => tutup_tugas_agen($d))],
+        'POST agen-pesanan-hasil' => ['ok' => terima_hasil_pesanan($d)],
         'POST agen-struk-hasil' => ['ok' => terima_struk($d)],
         'POST agen-catatan' => ['id' => transaksi(fn() => terima_catatan($d))],
         default => throw new Galat('Alamat tidak ditemukan.'),
@@ -94,7 +96,7 @@ function terima_log(array $d): int
         if (!is_array($b) || !preg_match('/^[0-9a-f]{32}$/', teks($b, 'kunci', 64))) continue;
         $angka = fn(string $k) => is_numeric($b[$k] ?? null) ? (int) max(0, min(1e12, $b[$k])) : 0;
         if ($angka('mulai') < 1_700_000_000 || $angka('mulai') > time() + 600) continue;
-        $jenis = in_array($b['jenis'] ?? '', ['pajak', 'struk'], true) ? $b['jenis'] : 'lain';
+        $jenis = in_array($b['jenis'] ?? '', ['pajak', 'struk', 'pesanan'], true) ? $b['jenis'] : 'lain';
         $baru += q('INSERT OR ' . (empty($b['susulan']) ? 'REPLACE' : 'IGNORE') . ' INTO agen_log(kunci,jenis,waktu,lama,ok,pesan,rincian,model,masuk,keluar,cache,panggilan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
             [$b['kunci'], $jenis, date('Y-m-d H:i:s', $angka('mulai')), $angka('lama'), empty($b['ok']) ? 0 : 1, teks($b, 'pesan', 1500), teks($b, 'rincian', 600), teks($b, 'model', 60), $angka('masuk'), $angka('keluar'), $angka('cache'), $angka('panggilan')])->rowCount();
     }
@@ -118,7 +120,7 @@ function log_agen(array $g): array
     $k = keadaan_cek();
     return [
         'ada' => $k['ada'], 'hadir' => $k['hadir'], 'jatah' => json_decode(setelan()['agen_jatah'] ?? '', true),
-        'sibuk' => $k['status'] === 'jalan' || (bool) nilai("SELECT 1 FROM struk WHERE status='dibaca'"),
+        'sibuk' => $k['status'] === 'jalan' || (bool) nilai("SELECT 1 FROM struk WHERE status='dibaca' UNION SELECT 1 FROM pesanan WHERE status='dibaca'"),
         'hari' => satu("SELECT $jml FROM agen_log WHERE waktu>=?", [date('Y-m-d 00:00:00')]),
         'total' => satu("SELECT $jml,COALESCE(SUM(masuk),0) AS masuk,COALESCE(SUM(keluar),0) AS keluar,COALESCE(SUM(cache),0) AS cache,COALESCE(SUM(ok=0),0) AS gagal FROM agen_log WHERE waktu BETWEEN ? AND ?", $r),
         'jenis' => semua("SELECT jenis,$jml FROM agen_log WHERE waktu BETWEEN ? AND ? GROUP BY jenis ORDER BY token DESC", $r),

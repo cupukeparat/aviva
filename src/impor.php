@@ -138,6 +138,7 @@ function impor_accurate(array $berkas, bool $simpan, ?int $user): array
             throw new Galat('Sudah ada transaksi di aplikasi ini. Impor akan menimpanya, jadi tidak dijalankan.');
         }
         q('UPDATE pesan_wa SET pelanggan_id=NULL');
+        q("UPDATE pesanan SET pelanggan_id=NULL,item='[]'"); // memuat id barang lama
         q('DELETE FROM saran_pajak'); // memuat id pembelian lama
         foreach (['mutasi', 'penjualan_item', 'pembelian_item', 'penjualan', 'pembelian', 'satuan_jual', 'produk', 'pelanggan', 'pemasok'] as $t) q("DELETE FROM $t");
         $catatan = [];

@@ -68,15 +68,23 @@ const pilihMetode = (nama = 'metode') => h`<label>Cara bayar<select name="${nama
 const kosong = s => h`<div class="kosong">${s}</div>`;
 
 /* ---------- keadaan ---------- */
-const S = { saya: null, produk: [], pelanggan: [], pemasok: [], sopir: [], struk: 0, setelan: {}, putus: false };
-const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', sj: null, klien: acak() });
+const S = { saya: null, produk: [], pelanggan: [], pemasok: [], sopir: [], cacah: {}, setelan: {}, putus: false };
+const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', sj: null, pesanan: null, klien: acak() });
 let K = notaBaru();
 const admin = () => S.saya?.peran === 'admin', bisa = k => !!S.saya?.menu?.includes(k);
-async function segarkan() { Object.assign(S, await api('awal')); pakaiLogo(S.setelan.logo); document.title = 'Kasir ' + S.setelan.toko; }
+const tulisCacah = c => { S.cacah = c; $$('[data-cacah]').forEach(e => e.textContent = c[e.dataset.cacah] || ''); };
+/** Pesanan baru bisa masuk kapan saja, jadi angkanya dicek terus selama aplikasi terbuka. */
+setInterval(async () => {
+  if (!S.saya || document.hidden || !(bisa('pesanan') || bisa('struk'))) return;
+  const lama = S.cacah.pesanan || 0;
+  try { const c = await api('cacah'); if (!S.saya) return; tulisCacah(c); if (c.pesanan > lama) kabar('Ada pesanan WA baru.'); } catch { }
+}, 30000);
+async function segarkan() { Object.assign(S, await api('awal')); tulisCacah(S.cacah); pakaiLogo(S.setelan.logo); document.title = 'Kasir ' + S.setelan.toko; }
 
 /* ---------- ikon & tema ---------- */
 const IKON = {
   dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  pesanan: '<path d="M4 4h16v12H10l-4 4v-4H4z"/><path d="M8 8.500h8M8 12h5"/>',
   kasir: '<rect x="3" y="10" width="18" height="11" rx="2"/><path d="M7 10V5h10v5M7 15h2M11 15h2M15 15h2"/>',
   nota: '<path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h3"/>',
   barang: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
@@ -120,7 +128,7 @@ function gerbang(baru) {
 /* ---------- kerangka ---------- */
 const HAL = {
   dashboard: ['Dashboard', halDashboard],
-  kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname], pelanggan: ['Pelanggan', () => halPihak('piutang')],
+  kasir: ['Kasir', halKasir], pesanan: ['Pesanan WA', halPesanan], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname], pelanggan: ['Pelanggan', () => halPihak('piutang')],
   pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], pegawai: ['Pegawai', halPegawai], biaya: ['Biaya', halBiaya], struk: ['Scan struk', halStruk], laporan: ['Laporan', halLaporan], log: ['Log AI', halLog], pengaturan: ['Pengaturan', halAtur],
 };
 async function mulai() { await segarkan(); buka(); }
@@ -131,7 +139,7 @@ function buka() {
   const a = $('#app'); a.className = 'masuk';
   const nama = S.saya.nama;
   isi(a, h`<div class="menu"><div class="merek"><span class="tempatlogo">${logo()}</span><div><b>${S.setelan.toko}</b><small>Toko pakan ternak</small></div></div><nav aria-label="Menu">${Object.entries(HAL).filter(x => bisa(x[0])).map(([id, [nm]]) =>
-    h`<a href="#/${id}" ${id === 'struk' && bisa('biaya') && h`class="anak"`} ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span>${id === 'struk' && h`<b class="cacah" data-cacah title="Menunggu persetujuan">${S.struk || ''}</b>`}</a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Karyawan'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
+    h`<a href="#/${id}" ${id === 'struk' && bisa('biaya') && h`class="anak"`} ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span>${['struk', 'pesanan'].includes(id) && h`<b class="cacah" data-cacah="${id}" title="Menunggu persetujuan">${S.cacah[id] || ''}</b>`}</a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Karyawan'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
   pasangTema(a);
   const kini = $('[aria-current]', a); kini.parentNode.scrollLeft = kini.offsetLeft - 40;
   $('#keluar', a).onclick = () => aksi(null, async () => { await api('keluar', {}); S.saya = null; K = notaBaru(); gerbang(false); });
@@ -185,7 +193,7 @@ function tambah(p, s) {
 const hitung = () => { const sub = K.item.reduce((a, i) => a + Math.round(i.qty * i.harga), 0), total = Math.max(0, sub - K.diskon); return { sub, total, bayar: K.uang === '' ? total : uang(K.uang) }; };
 function gambarNota() {
   const el = $('#nota');
-  isi(el, h`<div class="jumlah"><h1>Nota</h1>${K.item.length > 0 && h`<button class="tautan" id="kosongkan">Kosongkan</button>`}</div>
+  isi(el, h`${K.pesanan && h`<div class="catatan ai kecil"><b>Dari pesanan WA ${K.pesanan.nama}</b><div class="lograpi">${K.pesanan.teks}</div>${K.pesanan.kurang && h`<div class="merah">Belum dikenali: ${K.pesanan.kurang}. Tambahkan sendiri kalau ada barangnya.</div>`}</div>`}<div class="jumlah"><h1>Nota</h1>${K.item.length > 0 && h`<button class="tautan" id="kosongkan">Kosongkan</button>`}</div>
     <label>Pelanggan<input id="plg" list="dplg" placeholder="Umum, atau ketik nama" autocomplete="off" value="${K.pelanggan?.nama}"></label>
     <datalist id="dplg">${S.pelanggan.map(g => h`<option value="${g.nama}">${g.alamat}</option>`)}</datalist>
     <div id="ketplg" class="kecil"></div>
@@ -276,11 +284,59 @@ async function simpanNota() {
   if (K.diskon > sub) throw new Error('Potongan melebihi total belanja.');
   if ($('#plg').value.trim() && !K.pelanggan) throw new Error('Pelanggan belum terdaftar. Pilih dari daftar atau simpan dulu.');
   if (K.sj && !sjKini().penerima?.trim()) { $('#sj [name=penerima]').focus(); throw new Error('Isi nama penerima di surat jalan.'); }
-  const r = await api('jual', { surat_jalan: K.sj && sjKini(), klien_id: K.klien, pelanggan_id: K.pelanggan?.id, diskon: K.diskon, uang: bayar, metode: K.metode, catatan: K.catatan, item: K.item.map(i => ({ satuan_id: i.s.id, qty: i.qty, harga: i.harga })) });
+  const r = await api('jual', { pesanan: K.pesanan && { id: K.pesanan.id, versi: K.pesanan.versi }, surat_jalan: K.sj && sjKini(), klien_id: K.klien, pelanggan_id: K.pelanggan?.id, diskon: K.diskon, uang: bayar, metode: K.metode, catatan: K.catatan, item: K.item.map(i => ({ satuan_id: i.s.id, qty: i.qty, harga: i.harga })) });
   K = notaBaru();
   lihatNota(r);
   await segarkan();
   if ($('#nota')) { gambarNota(); daftarKasir(); }
+}
+
+/* ---------- pesanan WA ---------- */
+const CAP_PESANAN = { antri: ['', 'Menunggu dibaca'], dibaca: ['', 'Sedang dibaca AI'], siap: ['utang', 'Perlu diperiksa'], gagal: ['batal', 'Baca sendiri'], bukan: ['', 'Bukan pesanan'], setuju: ['ok', 'Jadi nota'], tolak: ['batal', 'Ditolak'] };
+const barangPesanan = i => { const p = S.produk.find(x => x.id === i.produk_id); return { p, s: p && (p.satuan_jual.find(x => x.id === i.satuan_id) || p.satuan_jual[0]) }; };
+/** Draf dibuka di Kasir: harga pelanggan, stok, potongan, pembayaran, dan surat jalan diperiksa di sana seperti nota biasa. */
+async function keKasir(x) {
+  await segarkan();
+  const baru = notaBaru(); baru.uang = '0'; baru.catatan = x.catatan.slice(0, 200);
+  baru.pesanan = { id: x.id, versi: x.versi, nama: x.pelanggan || x.nama || nomorHp(x.nomor), teks: x.masuk.map(m => m.isi).join('\n'), kurang: x.item.filter(i => !barangPesanan(i).s).map(i => i.tulisan || 'barang tanpa nama').join(', ') };
+  for (const i of x.item) { const { p, s } = barangPesanan(i); if (!s) continue; const ada = baru.item.find(y => y.s.id === s.id); if (ada) ada.qty += i.qty; else baru.item.push({ p, s, qty: i.qty, harga: s.harga, ubah: false }); }
+  K = baru;
+  const g = S.pelanggan.find(y => y.id === x.pelanggan_id); if (g) await gantiPelanggan(g.nama);
+  location.hash = '#/kasir';
+}
+const nomorHp = s => s.replace(/^62/, '0');
+async function halPesanan() {
+  const m = utama(); let r;
+  const cap = s => h`<span class="cap ${CAP_PESANAN[s][0]}">${CAP_PESANAN[s][1]}</span>`, siapa = x => x.pelanggan || x.nama || nomorHp(x.nomor);
+  const baris = x => x.item.map(i => { const { p, s } = barangPesanan(i); return p ? h`<div>${i.qty ? n(i.qty) : '?'} ${s?.nama} <b>${p.nama}</b>${!p.jasa && (i.qty * (s?.isi || 1) > p.stok) && h` <span class="merah kecil">stok ${p.stok > 0 ? stokTeks(p) : 'kosong'}</span>`}</div>` : h`<div class="merah">Belum dikenali: ${i.tulisan || 'tanpa nama'}</div>`; });
+  const kartu = x => h`<button type="button" class="kartustruk" data-id="${x.id}"><span>${cap(x.status)}<b>${siapa(x)}</b>${x.status === 'siap' && x.item.length ? baris(x) : h`<div>${x.masuk.at(-1)?.isi.slice(0, 160)}</div>`}<div class="kecil redup">${nomorHp(x.nomor)}, ${tgl(x.terakhir)} ${jam(x.terakhir)}</div></span></button>`;
+  const g = () => {
+    tulisCacah({ ...S.cacah, pesanan: r.menunggu.length });
+    isi($('#isi', m), h`${!r.webhook ? h`<p class="awas">Pesan WA belum tersambung. ${admin() ? h`Buat alamat webhook di <a href="#/pengaturan">Pengaturan</a>, lalu tempel di fonnte.com.` : 'Minta admin menyambungkannya di Pengaturan.'}</p>` : !r.hadir && h`<p class="awas">Hermes sedang tidak tersambung. Pesan tetap masuk, tetapi harus dibaca sendiri.</p>`}
+      <h2>Perlu diperiksa</h2>${r.menunggu.length ? h`<div class="struks">${r.menunggu.map(kartu)}</div>` : kosong('Tidak ada pesanan yang menunggu.')}
+      ${r.bukan.length > 0 && h`<details style="margin-top:1.2rem"><summary>Pesan yang bukan pesanan (${n(r.bukan.length)})</summary><div class="struks" style="margin-top:10px">${r.bukan.map(kartu)}</div></details>`}
+      ${r.selesai.length > 0 && h`<h2 style="margin-top:1.4rem">Sudah diputuskan</h2><div class="tabel"><table><thead><tr><th>Waktu</th><th>Pemesan</th><th>Hasil</th></tr></thead><tbody>${r.selesai.map(x => h`<tr><td>${tgl(x.waktu)}<div class="kecil redup">${jam(x.waktu)}</div></td><td><b>${siapa(x)}</b><div class="kecil redup">${nomorHp(x.nomor)}</div></td><td>${x.nota ? h`<button class="tautan" data-nota="${x.penjualan_id}">${x.nota}</button>${x.batal ? h` <span class="cap batal">Batal</span>` : ''}` : cap(x.status)}<div class="kecil redup">${x.pemutus}, ${tgl(x.putus_waktu)} ${jam(x.putus_waktu)}</div>${x.pesan && h`<div class="kecil">${x.pesan}</div>`}</td></tr>`)}</tbody></table></div>`}`);
+  };
+  const periksa = x => {
+    const plg = S.pelanggan.find(y => y.id === x.pelanggan_id), terkirim = x.balasan === x.usul.isi;
+    const d = dialog(`Pesanan ${siapa(x)}`, h`<p class="redup">${nomorHp(x.nomor)}${x.nama && `, nama WA ${x.nama}`}. ${plg ? h`Pelanggan <b>${plg.nama}</b>, ${plg.utang > 0 ? h`<span class="merah">utang ${rp(plg.utang)}</span>` : 'tidak punya utang'}.` : 'Nomor ini belum ada di data pelanggan. Pilih pelanggannya di Kasir, nomornya ikut tersimpan.'}</p>
+      <h3>Isi pesan</h3>${x.masuk.map(p => h`<div class="pesan">${p.isi}<div class="kecil redup">${tgl(p.waktu)} ${jam(p.waktu)}</div></div>`)}
+      ${x.status === 'siap' ? h`<h3>Yang dibaca AI</h3>${x.yakin !== 'tinggi' && h`<p class="awas">AI kurang yakin. Cocokkan dengan isi pesannya.</p>`}${x.item.length ? baris(x) : 'Tidak ada barang yang disebut.'}${x.catatan && h`<p>Catatan: ${x.catatan}</p>`}` : h`<p class="awas">${x.status === 'gagal' ? `AI tidak berhasil membaca. ${x.pesan}` : x.status === 'bukan' ? 'Menurut AI ini bukan pesanan.' : 'AI belum selesai membaca pesan ini.'}</p>`}
+      <h3>Balasan ke pelanggan</h3><div class="pesan">${x.usul.isi}</div>${x.kirim && h`<p class="kecil ${x.kirim.status === 'gagal' ? 'merah' : 'redup'}">${x.kirim.status === 'terkirim' ? 'Balasan terakhir diterima Fonnte' : `Balasan terakhir ${x.kirim.status}. ${x.kirim.keterangan}`} ${tgl(x.kirim.waktu)} ${jam(x.kirim.waktu)}</p>`}
+      <div class="baris-aksi">${r.fonnte ? h`<button class="tautan" id="balas">${terkirim ? 'Kirim lagi balasan ini' : 'Kirim balasan ini'}</button>` : h`<span class="kecil redup">Token Fonnte belum diisi, jadi balasan belum bisa dikirim.</span>`}${['gagal', 'bukan'].includes(x.status) && h`<button class="tautan" id="ulang">Baca ulang dengan AI</button>`}<button class="tautan merah" id="tolak">Tolak pesanan</button></div>
+      <div class="aksi"><button class="t" data-tutup>Kembali</button>${bisa('kasir') ? h`<button class="t utama" id="setuju">Setujui, buka di Kasir</button>` : h`<span class="kecil redup">Perlu menu Kasir untuk membuat notanya.</span>`}</div>`);
+    const salah = $('.salah', d), selesai = async t => { d.close(); kabar(t); await muat(); };
+    if ($('#setuju', d)) $('#setuju', d).onclick = e => { const buka = async () => { await keKasir(x); d.close(); }; if (!K.item.length) return aksi(e.target, buka, salah); formDialog('Ganti isi Kasir?', h`<p>Di Kasir masih ada nota yang belum disimpan. Kalau dilanjutkan, isinya diganti pesanan ini.</p>`, buka, 'Ganti'); };
+    if ($('#balas', d)) $('#balas', d).onclick = e => aksi(e.target, async () => { await api('balas-pesanan', { id: x.id }); await selesai('Balasan diterima Fonnte untuk dikirim.'); }, salah);
+    if ($('#ulang', d)) $('#ulang', d).onclick = e => aksi(e.target, async () => { await api('ulang-pesanan', { id: x.id }); await selesai('Pesan dibaca ulang.'); }, salah);
+    $('#tolak', d).onclick = () => formDialog('Tolak pesanan ini?', h`<p>Nota tidak dibuat, dan pelanggan tidak dikirimi pesan apa pun.</p><label>Alasan (boleh kosong)<input name="alasan" maxlength="200"></label>`, async f => { await api('tolak-pesanan', { ...f, id: x.id }); await selesai('Pesanan ditolak.'); }, 'Tolak');
+  };
+  const muat = async () => { const b = await api('pesanan'); if (!$('#hpesan', m)?.isConnected) return; if (JSON.stringify(b) !== JSON.stringify(r)) { r = b; g(); } };
+  isi(m, h`<div class="kepala" id="hpesan"><h1>Pesanan WA</h1></div><p class="redup">Pesan pelanggan dibaca AI (ChatGPT) menjadi draf. Nota baru dibuat setelah diperiksa dan disimpan di Kasir.</p><div id="isi"><p class="muat">Memuat…</p></div>`);
+  $('#isi', m).onclick = e => { const b = e.target.closest('[data-id]'), t = e.target.closest('[data-nota]'); if (b) periksa([...r.menunggu, ...r.bukan].find(x => x.id == b.dataset.id)); else if (t) aksi(t, async () => lihatNota(await api('nota', undefined, { id: t.dataset.nota }))); };
+  await muat();
+  const ulang = async () => { if (!$('#hpesan', m)?.isConnected || !S.saya) return; if (!document.hidden) await muat().catch(() => {}); setTimeout(ulang, 8000); };
+  setTimeout(ulang, 8000);
 }
 
 /* ---------- nota & struk ---------- */
@@ -599,7 +655,7 @@ function formBeli() {
 
 /* ---------- biaya ---------- */
 /** Pindah antara Biaya dan submenunya; tidak tampil kalau penggunanya hanya punya salah satu. */
-const tabBiaya = k => bisa('biaya') && bisa('struk') && h`<nav class="pilih tabhal" aria-label="Bagian Biaya"><a href="#/biaya" ${k === 'biaya' && h`aria-current="page"`}>Daftar biaya</a><a href="#/struk" ${k === 'struk' && h`aria-current="page"`}>Scan struk <b class="cacah" data-cacah>${S.struk || ''}</b></a></nav>`;
+const tabBiaya = k => bisa('biaya') && bisa('struk') && h`<nav class="pilih tabhal" aria-label="Bagian Biaya"><a href="#/biaya" ${k === 'biaya' && h`aria-current="page"`}>Daftar biaya</a><a href="#/struk" ${k === 'struk' && h`aria-current="page"`}>Scan struk <b class="cacah" data-cacah="struk">${S.cacah.struk || ''}</b></a></nav>`;
 const JENIS_BIAYA = ['Gaji', 'Bongkar muat', 'BBM dan transportasi', 'Listrik dan air', 'Internet dan pulsa', 'Sewa tempat', 'Servis kendaraan', 'Perlengkapan toko', 'Konsumsi', 'Pajak dan iuran', 'Lain-lain'];
 let katBiaya = '';
 async function halBiaya() {
@@ -645,7 +701,7 @@ async function halBiaya() {
 }
 
 /* ---------- log AI ---------- */
-const KERJA_AI = { pajak: 'Cek faktur pajak', struk: 'Baca struk', lain: 'Lainnya' }, JENDELA = { Session: 'Jatah per 5 jam', Weekly: 'Jatah mingguan' };
+const KERJA_AI = { pajak: 'Cek faktur pajak', struk: 'Baca struk', pesanan: 'Baca pesanan WA', lain: 'Lainnya' }, JENDELA = { Session: 'Jatah per 5 jam', Weekly: 'Jatah mingguan' };
 const lamanya = d => d < 60 ? `${d} detik` : `${Math.floor(d / 60)} menit ${d % 60} detik`;
 async function halLog() {
   const m = utama(); let r; const buka = new Set();
@@ -685,7 +741,7 @@ async function halStruk() {
   const cap = s => h`<span class="cap ${CAP_STRUK[s.status][0]}">${CAP_STRUK[s.status][1]}</span>`;
   const ringkas = s => s.jumlah || s.toko ? h`<b>${s.jumlah ? rp(s.jumlah) : 'Jumlah belum terbaca'}</b><div>${[s.toko, s.kategori].filter(Boolean).join(', ')}</div><div class="kecil redup">${s.tanggal ? tgl(s.tanggal) : 'Tanggal belum terbaca'}</div>` : '';
   const g = () => {
-    S.struk = r.menunggu.length; $$('[data-cacah]').forEach(c => c.textContent = S.struk || '');
+    tulisCacah({ ...S.cacah, struk: r.menunggu.length });
     isi($('#isi', m), h`${!r.hadir && h`<p class="awas">${r.ada ? 'Hermes sedang tidak tersambung. Foto tetap tersimpan dan dibaca setelah tersambung.' : 'Hermes belum disambungkan, jadi foto belum bisa dibaca otomatis.'} Struk tetap bisa diisi sendiri.</p>`}
       <h2>Menunggu persetujuan</h2>${r.menunggu.length ? h`<div class="struks">${r.menunggu.map(s => h`<button type="button" class="kartustruk" data-id="${s.id}"><img src="${fotoStruk(s)}" alt="" loading="lazy"><span>${cap(s)}${ringkas(s)}${s.mirip && h`<div class="kecil merah">Mungkin dobel dengan ${s.mirip}</div>`}${s.status === 'gagal' && h`<div class="kecil">${s.pesan}</div>`}<div class="kecil redup">Dikirim ${s.pengirim}, ${tgl(s.waktu)} ${jam(s.waktu)}</div></span></button>`)}</div>` : kosong('Tidak ada struk yang menunggu.')}
       ${r.selesai.length > 0 && h`<h2 style="margin-top:1.4rem">Sudah diputuskan</h2><div class="tabel"><table><thead><tr><th>Struk</th><th>Keputusan</th><th class="k">Jumlah</th></tr></thead><tbody>${r.selesai.map(s => h`<tr><td><b>${s.toko || s.kategori || 'Struk'}</b><div class="kecil redup">${[s.tanggal && tgl(s.tanggal), s.toko && s.kategori].filter(Boolean).join(', ')}</div><a class="kecil" href="${fotoStruk(s)}" target="_blank" rel="noopener">Lihat foto</a></td><td>${cap(s)}<div class="kecil redup">${s.pemutus}, ${tgl(s.putus_waktu)} ${jam(s.putus_waktu)}</div>${s.status === 'tolak' && s.pesan && h`<div class="kecil">${s.pesan}</div>`}${s.status === 'setuju' && !s.biaya_id && h`<div class="kecil merah">Biayanya sudah dihapus</div>`}</td><td class="k">${s.jumlah ? n(s.jumlah) : ''}</td></tr>`)}</tbody></table></div>`}`);
@@ -1028,6 +1084,20 @@ async function gambarAgen(a, kunci) {
   if ($('#cabutagen', a)) $('#cabutagen', a).onclick = () => formDialog('Cabut kunci?', h`<p>Hermes langsung tidak bisa membaca data lagi. Saran dan catatan yang sudah masuk tetap ada.</p>`, async () => { await api('kunci-agen', { hapus: 1 }); $('#dialog').close(); await gambarAgen(a); }, 'Cabut');
   if ($('#salinagen', a)) $('#salinagen', a).onclick = async () => { const i = $('#kunciagen', a); i.select(); try { await navigator.clipboard.writeText(i.value); kabar('Kunci disalin.'); } catch { kabar('Tekan Ctrl+C untuk menyalin.'); } };
 }
+async function gambarSetWa(a, kunci) {
+  const s = await api('setelan-wa');
+  isi(a, h`<h2>Pesanan lewat WhatsApp</h2><div class="salah" role="alert"></div><p>Pesan yang masuk ke nomor toko dibaca AI menjadi draf di menu Pesanan WA. Nota tetap dibuat operator.</p><p class="awas">Pakai nomor khusus toko. Semua pesan pribadi yang masuk ke nomor ini ikut tampil di aplikasi dan dibaca AI (ChatGPT).</p>
+    ${kunci ? h`<label>Alamat webhook, hanya tampil sekali<input id="alamatwa" readonly value="${new URL('api.php?r=wa-masuk&k=' + kunci, location.href).href}"></label><p class="awas">Tempel di fonnte.com, menu Device, Edit, kolom Webhook, dan nyalakan Autoread. Jangan dibagikan: siapa pun yang punya alamat ini bisa mengirim pesanan palsu.</p><button class="t" id="salinwa">Salin alamat</button>`
+      : h`<p>${s.webhook ? h`Alamat webhook sudah dibuat. <span class="cap ok">Aktif</span>` : 'Buat alamat webhook, lalu tempel di fonnte.com.'}</p>`}
+    <div class="aksi" style="justify-content:flex-start;margin:10px 0 1rem"><button class="t ${s.webhook ? '' : 'utama'}" id="buatwa">${s.webhook ? 'Ganti alamat' : 'Buat alamat webhook'}</button>${s.webhook && h`<button class="tautan merah" id="cabutwa">Matikan</button>`}</div>
+    <form id="fbalas"><label class="cek"><input type="checkbox" name="otomatis" value="1" ${s.otomatis ? h`checked` : ''}>Balas pelanggan otomatis</label><p class="kecil redup">Selama tidak dicentang, balasan hanya terkirim saat operator menekan tombolnya. Nyalakan setelah stock opname, supaya barang yang ada tidak dijawab kosong.</p>
+    <label>Balasan pesanan diterima<textarea name="terima" rows="4" maxlength="1000">${s.terima}</textarea></label><label>Balasan stok kosong<textarea name="kosong" rows="5" maxlength="1000">${s.kosong}</textarea><span class="kecil redup">{barang} dan {toko} diganti otomatis. Kosongkan untuk memakai kalimat bawaan.</span></label><button class="t">Simpan balasan</button></form>`);
+  const salah = $('.salah', a), buat = async () => gambarSetWa(a, (await api('setelan-wa', { kunci: 1 })).kunci);
+  $('#buatwa', a).onclick = e => s.webhook ? formDialog('Ganti alamat webhook?', h`<p>Alamat yang lama langsung tidak berlaku, jadi yang baru harus ditempel lagi di fonnte.com.</p>`, async () => { await buat(); $('#dialog').close(); }, 'Ganti') : aksi(e.target, buat, salah);
+  if ($('#cabutwa', a)) $('#cabutwa', a).onclick = () => formDialog('Matikan pesanan WA?', h`<p>Pesan baru tidak lagi masuk ke aplikasi. Pesanan yang sudah masuk tetap ada.</p>`, async () => { await api('setelan-wa', { cabut: 1 }); $('#dialog').close(); await gambarSetWa(a); }, 'Matikan');
+  if ($('#salinwa', a)) $('#salinwa', a).onclick = async () => { const i = $('#alamatwa', a); i.select(); try { await navigator.clipboard.writeText(i.value); kabar('Alamat disalin.'); } catch { kabar('Tekan Ctrl+C untuk menyalin.'); } };
+  $('#fbalas', a).onsubmit = e => { e.preventDefault(); aksi($('button', e.target), async () => { await api('setelan-wa', Object.fromEntries(new FormData(e.target))); await gambarSetWa(a); kabar('Balasan disimpan.'); }, salah); };
+}
 async function gambarFonnte(a, info) {
   const f = await api('fonnte'), s = S.setelan, WARNA = { terkirim: 'ok', gagal: 'batal' };
   isi(a, h`<h2>WhatsApp lewat Fonnte</h2><div class="salah" role="alert"></div>
@@ -1035,7 +1105,7 @@ async function gambarFonnte(a, info) {
     ${info && h`<p class="${info.tersambung ? 'catatan' : 'awas'}">${info.tersambung ? 'WhatsApp tersambung' : 'Token benar, tetapi WhatsApp sedang terputus. Sambungkan perangkatnya di fonnte.com'}${info.nomor && `, nomor ${info.nomor}`}${info.kuota && `, sisa kuota ${info.kuota}`}${info.sampai && `, aktif sampai ${info.sampai}`}.</p>`}
     <form id="ftoken"><label>${f.ada ? 'Ganti token' : 'Token Fonnte'}<input name="token" type="password" autocomplete="off" required></label><div class="aksi" style="justify-content:flex-start;margin:0 0 1rem"><button class="t ${f.ada ? '' : 'utama'}">Simpan token</button>${f.ada && h`<button type="button" class="t" id="cekf">Cek sambungan</button><button type="button" class="t" id="ujif">Kirim pesan uji</button><button type="button" class="tautan merah" id="hapusf">Hapus token</button>`}</div></form>
     <form id="fingat"><h2>Pengingat utang</h2><label>Nota dianggap jatuh tempo setelah berapa hari<input name="tempo_hari" type="number" min="0" max="365" step="1" required value="${s.tempo_hari}"></label><label>Isi pesan<textarea name="pesan_tagih" rows="7" maxlength="2000">${s.pesan_tagih}</textarea><span class="kecil redup">{nama}, {toko}, {tagihan}, dan {jumlah_nota} diganti otomatis. Kosongkan untuk memakai kalimat bawaan.</span></label><button class="t">Simpan pengingat</button><p class="kecil redup" style="margin-top:.7rem">Pengingat dikirim dari menu Pelanggan, tombol Ingatkan jatuh tempo. Tidak ada yang terkirim sendiri.</p></form>
-    ${f.pesan.length > 0 && h`<details><summary>Pesan terakhir</summary><div class="tabel gulung" style="max-height:260px"><table><tbody>${f.pesan.map(p => h`<tr><td>${tgl(p.waktu)} ${jam(p.waktu)}<div class="kecil redup">${{ nota: 'Nota', tagihan: 'Pengingat', uji: 'Uji' }[p.jenis]} ke ${p.nama || p.nomor}</div>${p.keterangan && h`<div class="kecil">${p.keterangan}</div>`}</td><td class="k"><span class="cap ${WARNA[p.status] || 'utang'}">${p.status === 'terkirim' ? 'Diterima Fonnte' : p.status === 'gagal' ? 'Gagal' : 'Tidak pasti'}</span></td></tr>`)}</tbody></table></div></details>`}`);
+    ${f.pesan.length > 0 && h`<details><summary>Pesan terakhir</summary><div class="tabel gulung" style="max-height:260px"><table><tbody>${f.pesan.map(p => h`<tr><td>${tgl(p.waktu)} ${jam(p.waktu)}<div class="kecil redup">${{ nota: 'Nota', tagihan: 'Pengingat', uji: 'Uji', balasan: 'Balasan pesanan' }[p.jenis]} ke ${p.nama || p.nomor}</div>${p.keterangan && h`<div class="kecil">${p.keterangan}</div>`}</td><td class="k"><span class="cap ${WARNA[p.status] || 'utang'}">${p.status === 'terkirim' ? 'Diterima Fonnte' : p.status === 'gagal' ? 'Gagal' : 'Tidak pasti'}</span></td></tr>`)}</tbody></table></div></details>`}`);
   const salah = $('.salah', a), ulang = async i => { await segarkan(); await gambarFonnte(a, i); };
   $('#ftoken', a).onsubmit = e => { e.preventDefault(); aksi($('button', e.target), async () => { await ulang(await api('fonnte', { token: e.target.token.value })); kabar('Token Fonnte disimpan.'); }, salah); };
   $('#fingat', a).onsubmit = e => { e.preventDefault(); aksi($('button', e.target), async () => { await api('pengingat', Object.fromEntries(new FormData(e.target))); await ulang(); kabar('Pengingat disimpan.'); }, salah); };
@@ -1052,11 +1122,13 @@ async function halAtur() {
     <section class="kotak"><h2>Pengguna</h2><div class="tabel" style="margin-bottom:1rem"><table><tbody>${orang.map(o => h`<tr><td><b>${o.nama}</b><div class="kecil redup">${o.username}</div></td><td>${o.peran === 'admin' ? 'Admin' : 'Karyawan'}<div class="kecil redup">${o.peran === 'admin' ? 'Semua menu' : o.menu.map(k => HAL[k][0]).join(', ')}</div>${!o.aktif && h`<span class="cap batal">Nonaktif</span>`}</td><td class="k"><button class="tautan" data-o="${o.id}">Ubah</button></td></tr>`)}</tbody></table></div><button class="t" id="orang">Tambah pengguna</button><p class="kecil redup" style="margin-top:.7rem">Admin membuka semua menu. Karyawan hanya membuka menu yang dicentang. Membatalkan nota, menghapus data, mengubah barang dan stok, serta Pengaturan tetap hanya untuk admin.</p></section>
     <section class="kotak" id="logotoko"></section>
     <section class="kotak" id="fonnte"></section>
+    <section class="kotak" id="setwa"></section>
     <section class="kotak" id="agen"></section>
     <section class="kotak"><h2>Impor dari Accurate</h2><p>Pilih sekaligus: Daftar Barang, Daftar Pelanggan, Daftar Pemasok, Rincian Penjualan per Pelanggan, dan Rincian Pembelian per Pemasok (.xlsx).</p><p class="kecil redup">Bisa diulang dengan ekspor terbaru selama belum ada transaksi di aplikasi ini. Data impor sebelumnya akan diganti.</p><div class="salah" role="alert"></div><label>Berkas<input type="file" id="berkas" multiple accept=".xlsx"></label><button class="t" id="periksa">Periksa berkas</button><div id="hasil"></div></section>
     <section class="kotak"><h2>Cadangan data</h2><p>Unduh seluruh data toko secara rutin, lalu simpan di tempat lain.</p><a class="t" style="display:inline-block;text-decoration:none;color:inherit" href="api.php?r=cadangan">Unduh cadangan</a></section></div>`);
   gambarLogo($('#logotoko', m));
   aksi(null, () => gambarFonnte($('#fonnte', m)));
+  aksi(null, () => gambarSetWa($('#setwa', m)));
   aksi(null, () => gambarAgen($('#agen', m)));
   $('#toko', m).onsubmit = e => { e.preventDefault(); const f = e.target; aksi($('.utama', f), async () => { await api('setelan', { stok_minus: '0', ...Object.fromEntries(new FormData(f)) }); await segarkan(); buka(); kabar('Pengaturan disimpan.'); }, $('.salah', f)); };
   const fo = (o = { aktif: 1, peran: 'kasir' }) => { const d = formDialog(o.id ? 'Ubah pengguna' : 'Tambah pengguna', h`<label>Nama<input name="nama" required value="${o.nama}"></label><label>Nama pengguna<input name="username" required autocapitalize="none" value="${o.username}"></label><label>${o.id ? 'Kata sandi baru (kosongkan jika tetap)' : 'Kata sandi, minimal 8 huruf atau angka'}<input name="sandi" type="password" autocomplete="new-password" minlength="8" ${o.id ? '' : h`required`}></label><label>Peran<select name="peran"><option value="kasir">Karyawan, menu dipilih</option><option value="admin" ${o.peran === 'admin' ? h`selected` : ''}>Admin, semua menu</option></select></label><fieldset id="hak"><legend>Menu yang boleh dibuka</legend><div class="centang">${Object.keys(HAL).filter(k => k !== 'pengaturan' && k !== 'log').map(k => h`<label class="cek"><input type="checkbox" data-m="${k}" ${(o.peran === 'admin' || !o.menu ? BAWAAN : o.menu).includes(k) ? h`checked` : ''}>${k === 'struk' ? 'Biaya: Scan struk' : HAL[k][0]}</label>`)}</div><p class="kecil redup">Dashboard dan Laporan menampilkan laba. Dashboard, Laporan, Pembelian, dan Stock opname menampilkan harga modal. Biaya dan Laporan menampilkan pengeluaran gaji.</p></fieldset><label class="cek"><input type="checkbox" name="aktif" value="1" ${o.aktif ? h`checked` : ''}>Aktif</label>`, async f => { await api('pengguna', { ...f, id: o.id, menu: $$('[data-m]:checked', d).map(c => c.dataset.m) }); d.close(); await segarkan(); buka(); });

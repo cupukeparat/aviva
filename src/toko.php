@@ -242,6 +242,7 @@ function buat_penjualan(array $d, int $user): int
         }
         foreach ($pakai as $pid => $qty) gerak_barang($pid, 'jual', -$qty, $nomor, $user);
         if (!empty($d['surat_jalan'])) tulis_surat_jalan($id, (array) $d['surat_jalan'], $user);
+        if (!empty($d['pesanan'])) tutup_pesanan((array) $d['pesanan'], $id, $plg, $user);
         return $id;
     });
 }

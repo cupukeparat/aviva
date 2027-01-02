@@ -236,4 +236,17 @@ CREATE TABLE agen_log(
   ok INTEGER NOT NULL, pesan TEXT NOT NULL DEFAULT '', rincian TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
   masuk INTEGER NOT NULL DEFAULT 0, keluar INTEGER NOT NULL DEFAULT 0, cache INTEGER NOT NULL DEFAULT 0, panggilan INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX i_agen_log ON agen_log(waktu);
+SQL, <<<'SQL'
+-- pesanan dari WhatsApp; versi naik tiap ada pesan baru, supaya hasil baca dan persetujuan tidak memakai isi lama
+CREATE TABLE pesanan(
+  id INTEGER PRIMARY KEY, waktu TEXT NOT NULL, terakhir TEXT NOT NULL, nomor TEXT NOT NULL, nama TEXT NOT NULL DEFAULT '', versi INTEGER NOT NULL DEFAULT 1,
+  pelanggan_id INTEGER REFERENCES pelanggan(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'antri' CHECK(status IN('antri','dibaca','siap','gagal','bukan','setuju','tolak')), ambil TEXT, pesan TEXT NOT NULL DEFAULT '',
+  item TEXT NOT NULL DEFAULT '[]', catatan TEXT NOT NULL DEFAULT '', yakin TEXT NOT NULL DEFAULT '', balasan TEXT NOT NULL DEFAULT '',
+  penjualan_id INTEGER REFERENCES penjualan(id) ON DELETE SET NULL, putus_oleh INTEGER REFERENCES pengguna(id), putus_waktu TEXT);
+CREATE INDEX i_pesanan_nomor ON pesanan(nomor,status);
+CREATE INDEX i_pesanan_status ON pesanan(status);
+CREATE TABLE wa_masuk(
+  id INTEGER PRIMARY KEY, pesanan_id INTEGER NOT NULL REFERENCES pesanan(id) ON DELETE CASCADE, kunci TEXT NOT NULL UNIQUE, waktu TEXT NOT NULL, isi TEXT NOT NULL);
+CREATE INDEX i_wa_masuk ON wa_masuk(pesanan_id);
 SQL];
