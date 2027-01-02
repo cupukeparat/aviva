@@ -68,7 +68,7 @@ const pilihMetode = (nama = 'metode') => h`<label>Cara bayar<select name="${nama
 const kosong = s => h`<div class="kosong">${s}</div>`;
 
 /* ---------- keadaan ---------- */
-const S = { saya: null, produk: [], pelanggan: [], pemasok: [], sopir: [], setelan: {}, putus: false };
+const S = { saya: null, produk: [], pelanggan: [], pemasok: [], sopir: [], struk: 0, setelan: {}, putus: false };
 const notaBaru = () => ({ item: [], pelanggan: null, harga: {}, diskon: 0, uang: '', metode: 'tunai', catatan: '', sj: null, klien: acak() });
 let K = notaBaru();
 const admin = () => S.saya?.peran === 'admin', bisa = k => !!S.saya?.menu?.includes(k);
@@ -83,6 +83,7 @@ const IKON = {
   pelanggan: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7.5 17.5c.8-2 2.5-3 4.5-3s3.7 1 4.5 3"/>',
   pembelian: '<path d="M2 6h12v10H2zM14 9h4l4 4v3h-8z"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   pemasok: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/>',
+  struk: '<path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><path d="M8 7h8v10l-2-1.300-2 1.300-2-1.300L8 17z"/><path d="M10.500 10h3M10.500 12.500h3"/>',
   biaya: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2M2 10h20M6 6V4h12v2"/>',
   laporan: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   pengaturan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -119,7 +120,7 @@ function gerbang(baru) {
 const HAL = {
   dashboard: ['Dashboard', halDashboard],
   kasir: ['Kasir', halKasir], nota: ['Nota penjualan', halNota], barang: ['Barang & stok', halBarang], opname: ['Stock opname', halOpname], pelanggan: ['Pelanggan', () => halPihak('piutang')],
-  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], pegawai: ['Pegawai', halPegawai], biaya: ['Biaya', halBiaya], laporan: ['Laporan', halLaporan], pengaturan: ['Pengaturan', halAtur],
+  pembelian: ['Pembelian', halBeli], pajak: ['Pajak masukan', halPajak], pemasok: ['Pemasok', () => halPihak('hutang')], pegawai: ['Pegawai', halPegawai], biaya: ['Biaya', halBiaya], struk: ['Scan struk', halStruk], laporan: ['Laporan', halLaporan], pengaturan: ['Pengaturan', halAtur],
 };
 async function mulai() { await segarkan(); buka(); }
 function buka() {
@@ -129,7 +130,7 @@ function buka() {
   const a = $('#app'); a.className = 'masuk';
   const nama = S.saya.nama;
   isi(a, h`<div class="menu"><div class="merek"><span class="tempatlogo">${logo()}</span><div><b>${S.setelan.toko}</b><small>Toko pakan ternak</small></div></div><nav aria-label="Menu">${Object.entries(HAL).filter(x => bisa(x[0])).map(([id, [nm]]) =>
-    h`<a href="#/${id}" ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span></a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Karyawan'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
+    h`<a href="#/${id}" ${id === k ? h`aria-current="page"` : ''}>${ikon(id)}<span>${nm}</span>${id === 'struk' && h`<b class="cacah" id="cacahstruk" title="Menunggu persetujuan">${S.struk || ''}</b>`}</a>`)}</nav><div class="bawah">${tombolTema()}<div class="sambung">${SAMBUNG[+S.putus]}</div><div class="siapa"><span class="inisial" aria-hidden="true">${nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span><b>${nama}</b><small>${admin() ? 'Admin' : 'Karyawan'}</small></span><button class="t sm" id="keluar">Keluar</button></div></div></div><main></main>`);
   pasangTema(a);
   const kini = $('[aria-current]', a); kini.parentNode.scrollLeft = kini.offsetLeft - 40;
   $('#keluar', a).onclick = () => aksi(null, async () => { await api('keluar', {}); S.saya = null; K = notaBaru(); gerbang(false); });
@@ -608,7 +609,7 @@ async function halBiaya() {
     const x = r.baris.filter(b => !katBiaya || b.kategori === katBiaya);
     isi($('#isi', m), h`<p>Total biaya: <b>${rp(x.reduce((a, b) => a + b.jumlah, 0))}</b></p>
       ${r.baris.length > 0 && h`<div class="pilih" style="margin-bottom:.8rem">${[['', 'Semua'], ...Object.entries(kel).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, `${k} ${n(v)}`])].map(([k, t]) => h`<button data-kat="${k}" aria-pressed="${k === katBiaya}">${t}</button>`)}</div>`}
-      <div class="tabel">${x.length ? h`<table><thead><tr><th>Tanggal</th><th>Biaya</th><th class="sembunyi-hp">Cara bayar</th><th class="k">Jumlah</th><th></th></tr></thead><tbody>${x.map(b => h`<tr><td>${tgl(b.waktu)}</td><td><b>${b.kategori}</b>${b.penerima && `, ${b.penerima}`}<div class="kecil redup">${b.catatan}</div></td><td class="sembunyi-hp">${METODE[b.metode]}</td><td class="k">${n(b.jumlah)}</td><td class="k"><button class="tautan" data-u="${b.id}">Ubah</button></td></tr>`)}</tbody></table>` : kosong('Belum ada biaya pada tanggal ini.')}</div>`);
+      <div class="tabel">${x.length ? h`<table><thead><tr><th>Tanggal</th><th>Biaya</th><th class="sembunyi-hp">Cara bayar</th><th class="k">Jumlah</th><th></th></tr></thead><tbody>${x.map(b => h`<tr><td>${tgl(b.waktu)}</td><td><b>${b.kategori}</b>${b.penerima && `, ${b.penerima}`}<div class="kecil redup">${b.catatan}${b.struk && h` <a href="api.php?r=foto-struk&id=${b.struk}" target="_blank" rel="noopener">Foto struk</a>`}</div></td><td class="sembunyi-hp">${METODE[b.metode]}</td><td class="k">${n(b.jumlah)}</td><td class="k"><button class="tautan" data-u="${b.id}">Ubah</button></td></tr>`)}</tbody></table>` : kosong('Belum ada biaya pada tanggal ini.')}</div>`);
   };
   const muat = async () => { r = await api('biaya', undefined, R.biaya); g(); };
   const [rt, pasang] = rentang('biaya', new Date().getDate() - 1, muat);
@@ -618,7 +619,7 @@ async function halBiaya() {
     const klien = acak(), d = formDialog(b.id ? 'Ubah biaya' : b.kategori === 'Gaji' ? 'Catat gaji' : 'Catat biaya', h`<div class="dua"><label>Jenis biaya<input name="kategori" list="djb" required autocomplete="off" placeholder="Pilih atau ketik sendiri" value="${b.kategori}"></label><label>Tanggal<input type="date" name="tanggal" required max="${iso(new Date())}" value="${b.waktu?.slice(0, 10) || iso(new Date())}"></label></div>
       <datalist id="djb">${[...new Set([...JENIS_BIAYA, ...r.kategori])].map(k => h`<option value="${k}">`)}</datalist>
       <label><span id="lp"></span><input name="penerima" list="dpn" autocomplete="off" value="${b.penerima}"></label><datalist id="dpn"></datalist>
-      <div class="dua"><label>Jumlah<input name="jumlah" data-uang required value="${b.jumlah}"></label>${pilihMetode()}</div><label>Catatan<input name="catatan" value="${b.catatan}" placeholder="Misalnya gaji bulan Januari"></label>
+      <div class="dua"><label>Jumlah<input name="jumlah" data-uang required value="${b.jumlah}"></label>${pilihMetode()}</div><label>Catatan<input name="catatan" value="${b.catatan}" placeholder="Misalnya gaji bulan Januari"></label>${b.struk && h`<div class="dokumen"><b>Dokumen pendukung</b><a href="api.php?r=foto-struk&id=${b.struk}" target="_blank" rel="noopener"><img src="api.php?r=foto-struk&id=${b.struk}" alt="Foto struk, ketuk untuk memperbesar"></a></div>`}
       ${b.id && admin() && h`<button type="button" class="tautan merah" id="hapus">Hapus biaya ini</button>`}`,
     async f => { await api('biaya', { ...f, id: b.id, jumlah: uang(f.jumlah), klien_id: klien }); d.close(); kabar('Biaya disimpan.'); await muat(); });
     const f = $('form', d).elements;
@@ -637,6 +638,62 @@ async function halBiaya() {
   $('#baru', m).onclick = () => r && form();
   $('#gaji', m).onclick = () => r && form({ kategori: 'Gaji' });
   $('#isi', m).onclick = e => { const { u, kat } = e.target.dataset; if (u) form(r.baris.find(b => b.id == u)); else if (kat !== undefined) { katBiaya = kat; g(); } };
+  await muat();
+}
+
+/* ---------- scan struk ---------- */
+/** Diperkecil di HP supaya cepat terkirim; bentuk asli dipertahankan karena struk sering panjang. */
+async function kecilkanStruk(berkas) {
+  let g; try { g = await createImageBitmap(berkas, { imageOrientation: 'from-image' }); } catch { throw new Error(`${berkas.name || 'Foto'} tidak terbaca. Pakai foto JPG atau PNG.`); }
+  const s = Math.min(1, 1800 / Math.max(g.width, g.height)), c = document.createElement('canvas'), k = c.getContext('2d');
+  c.width = Math.max(1, Math.round(g.width * s)); c.height = Math.max(1, Math.round(g.height * s));
+  k.fillStyle = '#fff'; k.fillRect(0, 0, c.width, c.height); k.drawImage(g, 0, 0, c.width, c.height); g.close();
+  for (const q of [.72, .5, .3]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 1.9e6) return d; }
+  throw new Error('Foto terlalu besar.');
+}
+const fotoStruk = s => `api.php?r=foto-struk&id=${s.id}&t=${s.tanda}`;
+const CAP_STRUK = { antri: ['', 'Menunggu dibaca'], dibaca: ['', 'Sedang dibaca AI'], siap: ['utang', 'Perlu persetujuan'], gagal: ['batal', 'Isi sendiri'], setuju: ['ok', 'Disetujui'], tolak: ['batal', 'Ditolak'] };
+async function halStruk() {
+  const m = utama(); let r, menunggu = false;
+  const sibuk = () => r.menunggu.some(s => ['antri', 'dibaca'].includes(s.status));
+  const cap = s => h`<span class="cap ${CAP_STRUK[s.status][0]}">${CAP_STRUK[s.status][1]}</span>`;
+  const ringkas = s => s.jumlah || s.toko ? h`<b>${s.jumlah ? rp(s.jumlah) : 'Jumlah belum terbaca'}</b><div>${[s.toko, s.kategori].filter(Boolean).join(', ')}</div><div class="kecil redup">${s.tanggal ? tgl(s.tanggal) : 'Tanggal belum terbaca'}</div>` : '';
+  const g = () => {
+    S.struk = r.menunggu.length; const c = $('#cacahstruk'); if (c) c.textContent = S.struk || '';
+    isi($('#isi', m), h`${!r.hadir && h`<p class="awas">${r.ada ? 'Hermes sedang tidak tersambung. Foto tetap tersimpan dan dibaca setelah tersambung.' : 'Hermes belum disambungkan, jadi foto belum bisa dibaca otomatis.'} Struk tetap bisa diisi sendiri.</p>`}
+      <h2>Menunggu persetujuan</h2>${r.menunggu.length ? h`<div class="struks">${r.menunggu.map(s => h`<button type="button" class="kartustruk" data-id="${s.id}"><img src="${fotoStruk(s)}" alt="" loading="lazy"><span>${cap(s)}${ringkas(s)}${s.mirip && h`<div class="kecil merah">Mungkin dobel dengan ${s.mirip}</div>`}${s.status === 'gagal' && h`<div class="kecil">${s.pesan}</div>`}<div class="kecil redup">Dikirim ${s.pengirim}, ${tgl(s.waktu)} ${jam(s.waktu)}</div></span></button>`)}</div>` : kosong('Tidak ada struk yang menunggu.')}
+      ${r.selesai.length > 0 && h`<h2 style="margin-top:1.4rem">Sudah diputuskan</h2><div class="tabel"><table><thead><tr><th>Struk</th><th>Keputusan</th><th class="k">Jumlah</th></tr></thead><tbody>${r.selesai.map(s => h`<tr><td><b>${s.toko || s.kategori || 'Struk'}</b><div class="kecil redup">${[s.tanggal && tgl(s.tanggal), s.toko && s.kategori].filter(Boolean).join(', ')}</div><a class="kecil" href="${fotoStruk(s)}" target="_blank" rel="noopener">Lihat foto</a></td><td>${cap(s)}<div class="kecil redup">${s.pemutus}, ${tgl(s.putus_waktu)} ${jam(s.putus_waktu)}</div>${s.status === 'tolak' && s.pesan && h`<div class="kecil">${s.pesan}</div>`}${s.status === 'setuju' && !s.biaya_id && h`<div class="kecil merah">Biayanya sudah dihapus</div>`}</td><td class="k">${s.jumlah ? n(s.jumlah) : ''}</td></tr>`)}</tbody></table></div>`}`);
+  };
+  const muat = async () => { r = await api('struk'); if (!$('#berkasstruk', m)?.isConnected) return; g(); pantau(); };
+  const pantau = async () => {
+    if (menunggu) return; menunggu = true;
+    try { while (sibuk()) { await new Promise(s => setTimeout(s, 4000)); if (!$('#berkasstruk', m)?.isConnected || !S.saya) return; try { const b = await api('struk'); if (JSON.stringify(b) !== JSON.stringify(r)) { r = b; g(); } } catch { } } } finally { menunggu = false; }
+  };
+  const periksa = s => {
+    const baca = ['antri', 'dibaca'].includes(s.status), d = formDialog('Periksa struk', h`<div class="periksa"><a href="${fotoStruk(s)}" target="_blank" rel="noopener" title="Buka ukuran penuh"><img src="${fotoStruk(s)}" alt="Foto struk, ketuk untuk memperbesar"></a><div>
+      <p class="${s.status === 'siap' && s.yakin === 'tinggi' ? 'redup' : 'awas'}">${baca ? 'AI belum selesai membaca struk ini. Tunggu sebentar, atau isi sendiri.' : s.status === 'gagal' ? `AI tidak berhasil membaca. ${s.pesan} Isi sendiri dari fotonya.` : s.yakin === 'tinggi' ? 'Diisi AI dari foto. Cocokkan dulu sebelum menyetujui.' : 'AI kurang yakin dengan hasil bacanya. Cocokkan tiap isian dengan fotonya.'}</p>
+      <label>Jenis biaya<select name="kategori" required><option value="">Pilih jenis biaya</option>${r.jenis.map(k => h`<option value="${k}" ${k === s.kategori ? h`selected` : ''}>${k}</option>`)}</select></label>
+      <div class="dua"><label>Tanggal struk<input type="date" name="tanggal" required max="${iso(new Date())}" value="${s.tanggal}"></label><label>Jumlah<input name="jumlah" data-uang required value="${s.jumlah || ''}"></label></div>
+      <label>Dibayarkan ke<input name="toko" maxlength="100" autocomplete="off" value="${s.toko}"></label>${pilihMetode()}<label>Catatan<input name="catatan" maxlength="200" value="${s.catatan}"></label>
+      <label class="cek" id="bukandobel" ${!s.mirip && h`hidden`}><input type="checkbox" name="tetap" value="1">Bukan struk dobel</label>${s.mirip && h`<p class="kecil merah">Sudah ada biaya ${s.mirip} dengan tanggal dan jumlah yang sama.</p>`}
+      <div class="baris-aksi">${s.status === 'gagal' && r.hadir && h`<button type="button" class="tautan" id="ulang">Baca ulang dengan AI</button>`}<button type="button" class="tautan merah" id="tolak">Tolak struk ini</button></div></div></div>`,
+    async f => {
+      try { await api('setujui-struk', { ...f, id: s.id, jumlah: uang(f.jumlah) }); } catch (e) { if (e.message.startsWith('Mungkin dobel')) $('#bukandobel', d).hidden = false; throw e; }
+      d.close(); kabar('Struk disetujui dan masuk ke Biaya.'); await muat();
+    }, 'Setujui', true);
+    if (s.metode) $('[name=metode]', d).value = s.metode;
+    if ($('#ulang', d)) $('#ulang', d).onclick = e => aksi(e.target, async () => { await api('ulang-struk', { id: s.id }); d.close(); await muat(); }, $('.salah', d));
+    $('#tolak', d).onclick = () => formDialog('Tolak struk ini?', h`<p>Struk tidak dicatat sebagai biaya. Fotonya tetap tersimpan di daftar Sudah diputuskan.</p><label>Alasan (boleh kosong)<input name="alasan" maxlength="200"></label>`, async f => { await api('tolak-struk', { ...f, id: s.id }); $('#dialog').close(); kabar('Struk ditolak.'); await muat(); }, 'Tolak');
+  };
+  isi(m, h`<div class="kepala"><h1>Scan struk</h1><label class="t utama" for="berkasstruk" id="labelstruk">Foto struk</label><input type="file" id="berkasstruk" accept="image/*" multiple class="samar"></div><p class="redup">Foto struk dibaca AI (ChatGPT), lalu diperiksa di sini. Baru masuk ke Biaya setelah disetujui.</p><div class="salah" role="alert"></div><div id="isi"><p class="muat">Memuat…</p></div>`);
+  $('#berkasstruk', m).onchange = async e => {
+    const berkas = [...e.target.files], lb = $('#labelstruk', m), salah = $('.salah', m), gagal = []; let jadi = 0; if (!berkas.length) return;
+    e.target.disabled = true; salah.textContent = '';
+    for (const [i, x] of berkas.entries()) { lb.textContent = berkas.length > 1 ? `Mengirim ${i + 1} dari ${berkas.length}…` : 'Mengirim…'; try { await api('struk', { foto: await kecilkanStruk(x) }); jadi++; } catch (y) { gagal.push(y.message); } }
+    e.target.value = ''; e.target.disabled = false; lb.textContent = 'Foto struk';
+    salah.textContent = gagal.join(' '); if (jadi) kabar(`${jadi} struk terkirim.`); aksi(null, muat);
+  };
+  $('#isi', m).onclick = e => { const b = e.target.closest('[data-id]'); if (b) periksa(r.menunggu.find(s => s.id == b.dataset.id)); };
   await muat();
 }
 

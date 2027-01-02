@@ -32,11 +32,13 @@ function keadaan_agen(): array
 function layani_agen(string $alamat, array $d): array
 {
     if ($alamat === 'POST agen-tugas') return ['jalan' => transaksi(fn() => ambil_tugas_agen())];
+    if ($alamat === 'POST agen-struk') return ambil_struk();
     q("INSERT OR REPLACE INTO setelan VALUES('agen_terakhir',?)", [sekarang()]);
     return match ($alamat) {
         'GET agen-pajak' => bahan_agen(),
         'POST agen-saran' => ['id' => transaksi(fn() => terima_saran($d))],
         'POST agen-selesai' => ['ok' => transaksi(fn() => tutup_tugas_agen($d))],
+        'POST agen-struk-hasil' => ['ok' => terima_struk($d)],
         'POST agen-catatan' => ['id' => transaksi(fn() => terima_catatan($d))],
         default => throw new Galat('Alamat tidak ditemukan.'),
     };

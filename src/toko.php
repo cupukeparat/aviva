@@ -458,7 +458,9 @@ function hapus_bayar(int $id): void
 
 /* ---------- Biaya ---------- */
 
-function simpan_biaya(array $d, int $user): int
+function simpan_biaya(array $d, int $user): int { return transaksi(fn() => tulis_biaya($d, $user)); }
+
+function tulis_biaya(array $d, int $user): int
 {
     $tgl = teks($d, 'tanggal', 10);
     [$waktu] = rentang(['dari' => $tgl, 'sampai' => $tgl]);
@@ -478,16 +480,14 @@ function simpan_biaya(array $d, int $user): int
         return $id;
     }
     $klien = kunci_klien($d);
-    return transaksi(function () use ($klien, $isi, $user) {
-        if ($klien && ($ada = nilai('SELECT id FROM biaya WHERE klien_id=?', [$klien]))) return (int) $ada;
-        return sisip('INSERT INTO biaya(waktu,kategori,penerima,jumlah,metode,catatan,pengguna_id,klien_id) VALUES(?,?,?,?,?,?,?,?)', [...$isi, $user, $klien]);
-    });
+    if ($klien && ($ada = nilai('SELECT id FROM biaya WHERE klien_id=?', [$klien]))) return (int) $ada;
+    return sisip('INSERT INTO biaya(waktu,kategori,penerima,jumlah,metode,catatan,pengguna_id,klien_id) VALUES(?,?,?,?,?,?,?,?)', [...$isi, $user, $klien]);
 }
 
 function daftar_biaya(array $g): array
 {
     return [
-        'baris' => semua('SELECT b.*,u.nama AS oleh FROM biaya b LEFT JOIN pengguna u ON u.id=b.pengguna_id WHERE b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC', rentang($g)),
+        'baris' => semua('SELECT b.*,u.nama AS oleh,(SELECT s.id FROM struk s WHERE s.biaya_id=b.id) AS struk FROM biaya b LEFT JOIN pengguna u ON u.id=b.pengguna_id WHERE b.waktu BETWEEN ? AND ? ORDER BY b.waktu DESC,b.id DESC', rentang($g)),
         'kategori' => array_column(semua('SELECT DISTINCT kategori FROM biaya ORDER BY kategori'), 'kategori'),
         // Nama yang pernah dipakai beserta jumlah terakhirnya, untuk mengisi gaji berikutnya.
         'penerima' => semua("SELECT kategori,penerima,jumlah,MAX(id) AS akhir FROM biaya WHERE penerima<>'' GROUP BY kategori,penerima ORDER BY penerima"),

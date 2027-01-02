@@ -10,6 +10,7 @@ require __DIR__ . '/../src/fonnte.php';
 require __DIR__ . '/../src/hak.php';
 require __DIR__ . '/../src/pegawai.php';
 require __DIR__ . '/../src/agen.php';
+require __DIR__ . '/../src/struk.php';
 
 function kirim(mixed $d, int $kode = 200): never
 {
@@ -181,7 +182,8 @@ try {
             'produk' => $punya('dashboard', 'kasir', 'barang', 'opname', 'pembelian', 'laporan') ? daftar_produk($modal) : [],
             'pelanggan' => $punya('dashboard', 'kasir', 'pelanggan') ? daftar_pihak('piutang') : [],
             'pemasok' => $punya('dashboard', 'pembelian', 'pemasok') ? daftar_pihak('hutang') : [],
-            'sopir' => $punya('kasir', 'nota') ? daftar_sopir() : []],
+            'sopir' => $punya('kasir', 'nota') ? daftar_sopir() : [],
+            'struk' => $punya('struk') ? jumlah_struk_menunggu() : 0],
         'GET nota' => fn() => nota($id, $admin),
         'GET daftar-nota' => function () {
             $cari = '%' . addcslashes(teks($_GET, 'cari', 60), '%_\\') . '%';
@@ -218,6 +220,12 @@ try {
         'GET biaya' => fn() => daftar_biaya($_GET),
         'POST biaya' => fn() => ['id' => simpan_biaya($d, $uid)],
         'POST hapus-biaya' => fn() => q('DELETE FROM biaya WHERE id=?', [(int) ($d['id'] ?? 0)]) && null,
+        'GET struk' => fn() => daftar_struk(),
+        'POST struk' => fn() => ['id' => unggah_struk($d, $uid)],
+        'GET foto-struk' => fn() => kirim_foto(foto_struk($id)),
+        'POST setujui-struk' => fn() => ['biaya' => setujui_struk($d, $uid)],
+        'POST tolak-struk' => fn() => tolak_struk($d, $uid),
+        'POST ulang-struk' => fn() => ulang_struk((int) ($d['id'] ?? 0)),
         'GET beli' => fn() => faktur_beli($id),
         'GET mutasi' => fn() => semua('SELECT m.*,u.nama AS oleh FROM mutasi m LEFT JOIN pengguna u ON u.id=m.pengguna_id WHERE produk_id=? ORDER BY m.id DESC LIMIT 100', [$id]),
         'POST produk' => fn() => ['id' => simpan_produk($d, $uid)],

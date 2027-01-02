@@ -66,6 +66,10 @@ Folder `hermes/aviva-pajak` berisi petunjuk kerja untuk Hermes Agent: membaca fa
 5. Supaya tombol Cek dengan AI di Pajak masukan berfungsi: pasang `hermes/penjaga.py` di `/usr/local/lib/aviva/` dan `hermes/aviva-penjaga.service` di `/etc/systemd/system/`, lalu `systemctl enable --now aviva-penjaga`.
 6. Jadwalkan: `hermes cron create "0 7 * * *" "Jalankan pencocokan faktur pajak Aviva" --skill aviva-pajak --timezone Asia/Jakarta --deliver local`. Gateway Hermes harus menyala.
 
+### Scan struk
+
+Menu Scan struk menerima foto struk, lalu penjaga yang sama meminta Hermes membacanya (tanpa terminal, berkas, atau web). Hasilnya hanya mengisi formulir; baru menjadi biaya setelah disetujui pengguna yang diberi menu itu. Fotonya disimpan di basis data sebagai dokumen pendukung biaya. Gaji tidak bisa dicatat lewat struk. Foto dikirim ke penyedia AI yang dipakai Hermes.
+
 ## Data toko
 
 Semua data ada di `data/aviva.sqlite` dan **tidak pernah ikut ke GitHub**. Unduh cadangan rutin lewat **Pengaturan > Cadangan data**. Untuk memulihkan, matikan aplikasi, pindahkan semua berkas `data/aviva.sqlite*` ke tempat lain, lalu salin berkas cadangan menjadi `data/aviva.sqlite`.

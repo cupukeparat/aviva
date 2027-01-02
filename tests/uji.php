@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Jakarta');
 $tmp = sys_get_temp_dir() . '/aviva-uji-' . getmypid();
 mkdir($tmp);
 putenv("AVIVA_DATA=$tmp");
-foreach (['db', 'toko', 'impor', 'coretax', 'fonnte', 'hak', 'pegawai', 'agen'] as $f) require __DIR__ . "/../src/$f.php";
+foreach (['db', 'toko', 'impor', 'coretax', 'fonnte', 'hak', 'pegawai', 'agen', 'struk'] as $f) require __DIR__ . "/../src/$f.php";
 register_shutdown_function(function () use ($tmp) { array_map('unlink', glob("$tmp/*")); rmdir($tmp); });
 $ok = $gagal = 0;
 function sama(mixed $a, mixed $b, string $ket): void
@@ -392,10 +392,47 @@ sama([count(array_filter($tg, fn($x) => $x['sopir_id'] === $sp)), count($tg)], [
 batalkan(['arah' => 'piutang', 'id' => $t1['id'], 'alasan' => 'uji'], $u);
 sama(count(daftar_pegawai($hr)['tugas']), 3, 'nota batal tidak dihitung sebagai tugas');
 
+/* ---- scan struk ---- */
+$st_f = 'data:image/jpeg;base64,' . base64_encode(file_get_contents(__DIR__ . '/struk-contoh.jpg'));
+$st_id = unggah_struk(['foto' => $st_f], $u);
+tolak(fn() => unggah_struk(['foto' => $st_f], $u), 'sudah pernah', 'foto yang sama');
+tolak(fn() => unggah_struk(['foto' => 'x'], $u), 'tidak terbaca', 'bukan foto');
+tolak(fn() => unggah_struk([], $u), 'Pilih foto', 'tanpa foto');
+$st_a = layani_agen('POST agen-struk', [])['struk'];
+sama([$st_a['id'], strlen(base64_decode($st_a['foto'])), in_array('Gaji', $st_a['jenis'], true), layani_agen('POST agen-struk', [])['struk']], [$st_id, filesize(__DIR__ . '/struk-contoh.jpg'), false, null], 'struk diambil sekali, tanpa gaji');
+$st_b = (int) nilai('SELECT COUNT(*) FROM biaya');
+layani_agen('POST agen-struk-hasil', ['id' => $st_id, 'ok' => true, 'hasil' => ['tanggal' => '2026-12-28', 'toko' => 'SPBU Contoh', 'jumlah' => 250000, 'kategori' => 'BBM dan transportasi', 'metode' => 'tunai', 'catatan' => 'Solar', 'yakin' => 'tinggi']]);
+$st_s = daftar_struk()['menunggu'][0];
+sama([$st_s['status'], $st_s['jumlah'], $st_s['tanggal'], isset($st_s['foto']), (int) nilai('SELECT COUNT(*) FROM biaya')], ['siap', 250000, '2026-12-28', false, $st_b], 'hasil baca menunggu, belum menjadi biaya');
+$st_ok = ['id' => $st_id, 'tanggal' => '2026-12-28', 'toko' => 'SPBU Contoh', 'jumlah' => 251000, 'kategori' => 'BBM dan transportasi', 'metode' => 'tunai'];
+tolak(fn() => setujui_struk(['kategori' => 'Gaji'] + $st_ok, $u), 'jenis biaya', 'gaji lewat struk');
+tolak(fn() => setujui_struk(['jumlah' => 0] + $st_ok, $u), 'Isi jumlah', 'jumlah kosong');
+$st_by = setujui_struk($st_ok, $u);
+sama([nilai('SELECT jumlah FROM biaya WHERE id=?', [$st_by]), daftar_struk()['menunggu'], daftar_struk()['selesai'][0]['jumlah']], [251000, [], 251000], 'nilai yang disetujui orang yang dipakai');
+tolak(fn() => setujui_struk($st_ok, $u), 'sudah disetujui', 'disetujui dua kali');
+tolak(fn() => tolak_struk(['id' => $st_id], $u), 'sudah disetujui', 'ditolak setelah disetujui');
+$st_x = imagecreatetruecolor(40, 60); ob_start(); imagejpeg($st_x); $st_f2 = 'data:image/jpeg;base64,' . base64_encode(ob_get_clean());
+$st_i2 = unggah_struk(['foto' => $st_f2], $u);
+layani_agen('POST agen-struk', []);
+layani_agen('POST agen-struk-hasil', ['id' => $st_i2, 'ok' => true, 'hasil' => ['tanggal' => '2099-01-01', 'toko' => ['x'], 'jumlah' => -5, 'kategori' => 'Gaji', 'yakin' => 'pasti']]);
+$st_s = daftar_struk()['menunggu'][0];
+sama([$st_s['tanggal'], $st_s['toko'], $st_s['jumlah'], $st_s['kategori'], $st_s['yakin']], ['', '', 0, '', 'rendah'], 'hasil baca yang aneh dikosongkan');
+$st_jml = (int) nilai('SELECT COUNT(*) FROM biaya');
+tolak(fn() => setujui_struk(['id' => $st_i2] + $st_ok, $u), 'Mungkin dobel', 'tanggal dan jumlah sama');
+sama([(int) nilai('SELECT COUNT(*) FROM biaya'), nilai('SELECT status FROM struk WHERE id=?', [$st_i2])], [$st_jml, 'siap'], 'dugaan dobel tidak meninggalkan biaya');
+q("UPDATE struk SET status='dibaca',ambil=? WHERE id=?", [menit_lalu(6), $st_i2]);
+sama(daftar_struk()['menunggu'][0]['status'], 'gagal', 'struk macet dilepas');
+ulang_struk($st_i2);
+tolak(fn() => ulang_struk($st_i2), 'tidak perlu', 'baca ulang yang masih antri');
+tolak_struk(['id' => $st_i2, 'alasan' => 'Buram'], $u);
+sama([layani_agen('POST agen-struk', [])['struk'], layani_agen('POST agen-struk-hasil', ['id' => $st_i2, 'ok' => true, 'hasil' => []])['ok'], nilai('SELECT status FROM struk WHERE id=?', [$st_i2])], [null, false, 'tolak'], 'struk yang ditolak tidak dibaca lagi');
+q('DELETE FROM biaya WHERE id=?', [$st_by]);
+sama(nilai('SELECT biaya_id FROM struk WHERE id=?', [$st_id]), null, 'foto tetap ada setelah biaya dihapus');
+
 /* ---- hak akses menu ---- */
 $kr = fn(?string $m) => menu_pengguna(['peran' => 'kasir', 'menu' => $m]);
 sama($kr(null), ['kasir', 'nota', 'barang', 'pelanggan'], 'karyawan lama tetap memakai menu bawaan');
-sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [13, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
+sama([count(menu_pengguna(['peran' => 'admin', 'menu' => 'kasir'])), $kr('pajak,pengaturan,lain')], [14, ['pajak']], 'admin selalu penuh, karyawan tidak bisa mendapat pengaturan');
 sama(susun_menu(['laporan', 'kasir', 'pengaturan', 'kasir']), 'kasir,laporan', 'menu disusun dari daftar resmi');
 foreach ([[], ['pengaturan'], null, 'x'] as $m) tolak(fn() => susun_menu($m), 'paling sedikit', 'tanpa menu');
 preg_match('/\$alamat = \[(.*?)\n    \];/s', file_get_contents(__DIR__ . '/../public/api.php'), $ap);

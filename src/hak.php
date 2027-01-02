@@ -4,7 +4,7 @@ declare(strict_types=1);
 /* Hak akses menu. Admin selalu membuka semua menu; karyawan hanya yang dicentang admin. */
 
 /** Pengaturan tidak bisa dibagikan: di situ ada pengguna, token, dan cadangan data. */
-const MENU = ['dashboard', 'kasir', 'nota', 'barang', 'opname', 'pelanggan', 'pembelian', 'pajak', 'pemasok', 'pegawai', 'biaya', 'laporan'];
+const MENU = ['dashboard', 'kasir', 'nota', 'barang', 'opname', 'pelanggan', 'pembelian', 'pajak', 'pemasok', 'pegawai', 'biaya', 'struk', 'laporan'];
 const MENU_BAWAAN = ['kasir', 'nota', 'barang', 'pelanggan'];
 
 /** Salah satu menu ini cukup untuk memakai alamatnya. Yang tidak tercantum hanya untuk admin. */
@@ -31,6 +31,12 @@ const HAK = [
     'GET foto-pegawai' => ['pegawai'],
     'GET biaya' => ['biaya'],
     'POST biaya' => ['biaya'],
+    'GET struk' => ['struk'],
+    'POST struk' => ['struk'],
+    'GET foto-struk' => ['struk', 'biaya'],
+    'POST setujui-struk' => ['struk'],
+    'POST tolak-struk' => ['struk'],
+    'POST ulang-struk' => ['struk'],
     'GET laporan' => ['dashboard', 'laporan'],
     'GET ekspor' => ['laporan'],
     'GET catatan' => ['dashboard'],

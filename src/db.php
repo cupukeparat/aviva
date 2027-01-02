@@ -219,4 +219,14 @@ UPDATE pegawai SET kawin='Kawin' WHERE ptkp LIKE 'K/%';
 SQL, <<<'SQL'
 -- tandanya ada di setelan.logo; isinya di sini supaya setelan tetap ringan
 CREATE TABLE gambar(kunci TEXT PRIMARY KEY, isi BLOB NOT NULL, tipe TEXT NOT NULL);
+SQL, <<<'SQL'
+-- foto struk sebagai bukti; kolom isian diisi hasil baca AI, lalu diganti nilai yang disetujui
+CREATE TABLE struk(
+  id INTEGER PRIMARY KEY, foto BLOB NOT NULL, tanda TEXT NOT NULL, waktu TEXT NOT NULL, pengirim INTEGER REFERENCES pengguna(id),
+  status TEXT NOT NULL DEFAULT 'antri' CHECK(status IN('antri','dibaca','siap','gagal','setuju','tolak')), ambil TEXT, pesan TEXT NOT NULL DEFAULT '',
+  tanggal TEXT NOT NULL DEFAULT '', toko TEXT NOT NULL DEFAULT '', jumlah INTEGER NOT NULL DEFAULT 0, kategori TEXT NOT NULL DEFAULT '',
+  metode TEXT NOT NULL DEFAULT '', catatan TEXT NOT NULL DEFAULT '', yakin TEXT NOT NULL DEFAULT '',
+  biaya_id INTEGER REFERENCES biaya(id) ON DELETE SET NULL, putus_oleh INTEGER REFERENCES pengguna(id), putus_waktu TEXT);
+CREATE INDEX i_struk_status ON struk(status);
+CREATE INDEX i_struk_biaya ON struk(biaya_id);
 SQL];

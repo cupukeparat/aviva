@@ -21,13 +21,13 @@ function daftar_pegawai(array $g): array
 }
 
 /** Foto dikirim browser sebagai JPEG yang sudah diperkecil. Kosong berarti fotonya dihapus. */
-function baca_foto(string $s): string
+function baca_foto(string $s, int $maks = 500_000, int $sisi = 1200): string
 {
     if ($s === '') return '';
     $isi = preg_match('#^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$#', $s, $m) ? (string) base64_decode($m[1], true) : '';
     $u = $isi === '' ? false : @getimagesizefromstring($isi);
     if (!$u || $u[2] !== IMAGETYPE_JPEG) throw new Galat('Foto tidak terbaca. Pilih foto lain.');
-    if (strlen($isi) > 500_000 || max($u[0], $u[1]) > 1200) throw new Galat('Foto terlalu besar.');
+    if (strlen($isi) > $maks || max($u[0], $u[1]) > $sisi) throw new Galat('Foto terlalu besar.');
     return $isi;
 }
 
